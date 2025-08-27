@@ -1,0 +1,2820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Model Comparison Report - {{ comparison_metadata.model1_name }} vs {{ comparison_metadata.model2_name }}</title>
+    <style>
+        :root {
+            /* Base theme colors */
+            --primary: #0066cc;
+            --primary-light: #3d8bfd;
+            --primary-dark: #0052a3;
+            --secondary: #6c757d;
+            --success: #198754;
+            --warning: #fd7e14;
+            --danger: #dc3545;
+            --info: #0dcaf0;
+            --light: #f8f9fa;
+            --dark: #212529;
+            --background: #ffffff;
+            --background-secondary: #f8f9fb;
+            --text: #2c3e50;
+            --text-muted: #6c757d;
+            --border: #dee2e6;
+            --border-light: #e9ecef;
+            --shadow: rgba(0,0,0,0.08);
+            --shadow-lg: rgba(0,0,0,0.15);
+            --tab-active: #fff;
+            --tab-inactive: #f8f9fa;
+            --tab-border: #dee2e6;
+            --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-light));
+            
+            /* Comparison-specific colors */
+            --model1-primary: #0066cc;        /* Blue for Model 1 */
+            --model1-secondary: #3498db;
+            --model1-light: rgba(0, 102, 204, 0.1);
+            --model1-border: rgba(0, 102, 204, 0.3);
+            
+            --model2-primary: #fd7e14;        /* Orange for Model 2 */
+            --model2-secondary: #f39c12;
+            --model2-light: rgba(243, 156, 18, 0.1);
+            --model2-border: rgba(243, 156, 18, 0.3);
+            
+            --winner-gold: #ffd700;
+            --winner-light: rgba(255, 215, 0, 0.2);
+            --significance-purple: #8e44ad;
+            --difference-positive: #27ae60;
+            --difference-negative: #e74c3c;
+            --neutral-gray: #95a5a6;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: var(--text);
+            background: var(--background-secondary);
+            font-size: 14px;
+        }
+        
+        .main-container {
+            min-height: 100vh;
+            background: var(--background-secondary);
+        }
+        
+        /* Enhanced Header for Comparison */
+        .header {
+            background: var(--gradient-primary);
+            color: white;
+            padding: 2rem 0;
+            box-shadow: 0 4px 20px var(--shadow-lg);
+        }
+        
+        .header .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 2rem;
+        }
+        
+        .comparison-hero {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 2rem;
+        }
+        
+        .comparison-title {
+            flex: 1;
+            min-width: 300px;
+        }
+        
+        .comparison-title h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .comparison-subtitle {
+            font-size: 1.1rem;
+            opacity: 0.9;
+            margin-bottom: 0.5rem;
+        }
+        
+        .comparison-meta {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        .comparison-badges {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .model-badge {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1rem;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            min-width: 120px;
+            text-align: center;
+        }
+        
+        .model-badge.model1 {
+            border: 2px solid rgba(0, 102, 204, 0.5);
+        }
+        
+        .model-badge.model2 {
+            border: 2px solid rgba(243, 156, 18, 0.5);
+        }
+        
+        .model-badge.winner {
+            background: var(--winner-light);
+            border-color: var(--winner-gold);
+            position: relative;
+        }
+        
+        .model-badge.winner::before {
+            content: '👑';
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            font-size: 1.5rem;
+        }
+        
+        .model-name {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 0.25rem;
+        }
+        
+        .model-score {
+            font-size: 1.5rem;
+            font-weight: 900;
+            margin-bottom: 0.25rem;
+        }
+        
+        .model-metric {
+            font-size: 0.75rem;
+            opacity: 0.8;
+        }
+        
+        /* Tab Navigation Enhanced */
+        .tab-container {
+            background: white;
+            box-shadow: 0 2px 10px var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .tab-nav {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        
+        .tab-nav::-webkit-scrollbar {
+            display: none;
+        }
+        
+        .tab-button {
+            flex: 0 0 auto;
+            padding: 1rem 1.5rem;
+            background: var(--tab-inactive);
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            transition: all 0.3s ease;
+            white-space: nowrap;
+            position: relative;
+        }
+        
+        .tab-button:hover {
+            background: var(--light);
+            color: var(--primary);
+        }
+        
+        .tab-button.active {
+            background: var(--tab-active);
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        
+        .tab-button .tab-icon {
+            margin-right: 0.5rem;
+            font-size: 1.1rem;
+        }
+        
+        /* Content Container */
+        .content-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Enhanced Card System for Comparison */
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 12px var(--shadow);
+            margin-bottom: 1.5rem;
+            border: 1px solid var(--border-light);
+        }
+        
+        .comparison-card {
+            border-left: 4px solid var(--primary);
+        }
+        
+        .comparison-card.winner {
+            border-left-color: var(--winner-gold);
+            background: linear-gradient(135deg, var(--winner-light), white);
+        }
+        
+        .card-header {
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid var(--border-light);
+        }
+        
+        .card-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .card-subtitle {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+        
+        /* Model Comparison Cards */
+        .model-comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .model-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 12px var(--shadow);
+            border: 2px solid var(--border-light);
+            position: relative;
+        }
+        
+        .model-card.model1 {
+            border-color: var(--model1-border);
+            background: linear-gradient(135deg, var(--model1-light), white);
+        }
+        
+        .model-card.model2 {
+            border-color: var(--model2-border);
+            background: linear-gradient(135deg, var(--model2-light), white);
+        }
+        
+        .model-card.winner::after {
+            content: '🏆 WINNER';
+            position: absolute;
+            top: -12px;
+            right: 1rem;
+            background: var(--winner-gold);
+            color: var(--dark);
+            padding: 0.25rem 0.75rem;
+            border-radius: 15px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            box-shadow: 0 2px 8px var(--shadow);
+        }
+        
+        .model-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .model-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 1rem;
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: white;
+        }
+        
+        .model-icon.model1 {
+            background: var(--model1-primary);
+        }
+        
+        .model-icon.model2 {
+            background: var(--model2-primary);
+        }
+        
+        .model-info h3 {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        
+        .model-info .model-type {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+        
+        /* Grid System Enhanced */
+        .grid {
+            display: grid;
+            gap: 1.5rem;
+        }
+        
+        .grid.cols-1 { grid-template-columns: 1fr; }
+        .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+        
+        /* Side-by-side visualization layout */
+        .side-by-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+        
+        .side-by-side .viz-container {
+            margin-bottom: 0;
+        }
+        
+        /* Visualization Container Enhanced */
+        .viz-container {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 12px var(--shadow);
+            border: 1px solid var(--border-light);
+            margin-bottom: 1.5rem;
+        }
+        
+        .viz-container.comparison {
+            border-left: 4px solid var(--significance-purple);
+        }
+        
+        .viz-container.model1 {
+            border-left: 4px solid var(--model1-primary);
+        }
+        
+        .viz-container.model2 {
+            border-left: 4px solid var(--model2-primary);
+        }
+        
+        .viz-header {
+            padding: 1rem 1.5rem;
+            background: var(--light);
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .viz-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text);
+            margin: 0;
+        }
+        
+        .viz-subtitle {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.25rem;
+        }
+        
+        .viz-content {
+            min-height: 450px;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            padding: 0.5rem;
+        }
+        
+        /* Specific sizing for different plot types */
+        .viz-content.roc,
+        .viz-content.pr,
+        .viz-content.reliability { min-height: 580px; }
+        
+        .viz-content.histogram { min-height: 480px; }
+        .viz-content.confusion { min-height: 750px; }
+        .viz-content.clinical-impact { min-height: 650px; }
+        .viz-content.heatmap { min-height: 720px; }
+        .viz-content.dashboard { min-height: 730px; }
+        .viz-content.decision-curve { min-height: 580px; }
+        .viz-content.comparison-roc { min-height: 650px; }
+        .viz-content.comparison-pr { min-height: 650px; }
+        .viz-content.comparison-decision { min-height: 650px; }
+        .viz-content.statistical-display { min-height: 550px; }
+        .viz-content.performance-heatmap { min-height: 750px; }
+        .viz-content.threshold-matrix { min-height: 850px; }
+        
+        .viz-content iframe {
+            width: 100%;
+            height: 500px;
+            border: none;
+            display: block;
+        }
+        
+        /* Statistical Significance Indicators */
+        .significance-badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+        
+        .significance-badge.significant {
+            background: var(--significance-purple);
+            color: white;
+        }
+        
+        .significance-badge.not-significant {
+            background: var(--neutral-gray);
+            color: white;
+        }
+        
+        .p-value {
+            font-family: monospace;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        
+        /* Performance Difference Indicators */
+        .performance-diff {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.5rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        
+        .performance-diff.positive {
+            background: rgba(39, 174, 96, 0.1);
+            color: var(--difference-positive);
+        }
+        
+        .performance-diff.negative {
+            background: rgba(231, 76, 60, 0.1);
+            color: var(--difference-negative);
+        }
+        
+        .performance-diff.neutral {
+            background: rgba(149, 165, 166, 0.1);
+            color: var(--neutral-gray);
+        }
+        
+        /* Stat Cards Enhanced */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 2px 8px var(--shadow);
+            border: 1px solid var(--border-light);
+            position: relative;
+        }
+        
+        .stat-card.winner::after {
+            content: '🏆';
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            font-size: 1rem;
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-value.model1 {
+            color: var(--model1-primary);
+        }
+        
+        .stat-value.model2 {
+            color: var(--model2-primary);
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        
+        .stat-difference {
+            font-size: 0.75rem;
+            margin-top: 0.25rem;
+        }
+        
+        /* Comparison Tables */
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px var(--shadow);
+        }
+        
+        .comparison-table th,
+        .comparison-table td {
+            padding: 0.75rem 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border-light);
+        }
+        
+        .comparison-table th {
+            background: var(--light);
+            font-weight: 600;
+            color: var(--text);
+        }
+        
+        .comparison-table .model1-col {
+            background: var(--model1-light);
+            border-left: 3px solid var(--model1-primary);
+        }
+        
+        .comparison-table .model2-col {
+            background: var(--model2-light);
+            border-left: 3px solid var(--model2-primary);
+        }
+        
+        .comparison-table .diff-col {
+            background: var(--background-secondary);
+            font-weight: 600;
+        }
+        
+        /* Responsive Design Enhanced */
+        @media (max-width: 1200px) {
+            .content-container { padding: 1.5rem; }
+            .grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
+            .grid.cols-3 { grid-template-columns: repeat(2, 1fr); }
+            .model-comparison-grid { grid-template-columns: 1fr; }
+            .side-by-side { grid-template-columns: 1fr; }
+        }
+        
+        @media (max-width: 768px) {
+            .content-container { padding: 1rem; }
+            .header .container { padding: 0 1rem; }
+            .comparison-hero { flex-direction: column; text-align: center; }
+            .comparison-title h1 { font-size: 1.8rem; }
+            .grid.cols-4,
+            .grid.cols-3,
+            .grid.cols-2 { grid-template-columns: 1fr; }
+            .tab-button { padding: 0.75rem 1rem; font-size: 0.9rem; }
+            .viz-content,
+            .viz-content iframe { height: 400px; }
+            .stat-grid { grid-template-columns: repeat(2, 1fr); }
+            .model-comparison-grid { grid-template-columns: 1fr; }
+            .side-by-side { grid-template-columns: 1fr; }
+            .comparison-badges { justify-content: center; }
+        }
+        
+        @media (max-width: 480px) {
+            .content-container { padding: 0.75rem; }
+            .card { padding: 1rem; }
+            .stat-grid { grid-template-columns: 1fr; }
+            .viz-content,
+            .viz-content iframe { height: 350px; }
+        }
+        
+        /* Print Styles */
+        @media print {
+            .tab-container { display: none; }
+            .tab-content { display: block !important; }
+            .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
+            body { background: white; }
+            .viz-content,
+            .viz-content iframe { height: 400px; }
+        }
+        
+        /* Utility Classes Enhanced */
+        .text-success { color: var(--success); }
+        .text-warning { color: var(--warning); }
+        .text-danger { color: var(--danger); }
+        .text-muted { color: var(--text-muted); }
+        .text-model1 { color: var(--model1-primary); }
+        .text-model2 { color: var(--model2-primary); }
+        
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border-radius: 0.375rem;
+        }
+        
+        .badge-success { background-color: var(--success); color: white; }
+        .badge-warning { background-color: var(--warning); color: white; }
+        .badge-danger { background-color: var(--danger); color: white; }
+        .badge-light { background-color: var(--light); color: var(--text); }
+        .badge-model1 { background-color: var(--model1-primary); color: white; }
+        .badge-model2 { background-color: var(--model2-primary); color: white; }
+        .badge-winner { background-color: var(--winner-gold); color: var(--dark); }
+        
+        /* Winner indicators */
+        .winner-indicator {
+            display: inline-block;
+            background: var(--winner-gold);
+            color: var(--dark);
+            padding: 0.125rem 0.5rem;
+            border-radius: 10px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            margin-left: 0.5rem;
+            vertical-align: middle;
+        }
+        
+        /* KPI styling enhanced */
+        .kpi {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border-light);
+        }
+        
+        .kpi:last-child {
+            border-bottom: none;
+        }
+        
+        .kpi .kpi-value {
+            font-weight: 600;
+        }
+        
+        .kpi .kpi-value.model1 {
+            color: var(--model1-primary);
+        }
+        
+        .kpi .kpi-value.model2 {
+            color: var(--model2-primary);
+        }
+        
+        /* Recommendation Box */
+        .recommendation {
+            background: linear-gradient(135deg, #e8f5e8, #f0f8ff);
+            border: 2px solid var(--success);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 2rem 0;
+        }
+        
+        .recommendation h4 {
+            color: var(--success);
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+        
+        .recommendation p {
+            margin-bottom: 0.5rem;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- Enhanced Header for Comparison -->
+        <header class="header">
+            <div class="container">
+                <div class="comparison-hero">
+                    <div class="comparison-title">
+                        <h1>Model Comparison Report</h1>
+                        <div class="comparison-subtitle">{{ comparison_metadata.model1_name }} vs {{ comparison_metadata.model2_name }}</div>
+                        <div class="comparison-meta">
+                            Comparison Type: {{ comparison_metadata.comparison_type.value.title() }} | 
+                            Generated on {{ comparison_metadata.comparison_date }} | 
+                            {{ model1_results.validation.n_samples | number_format }} samples compared
+                        </div>
+                    </div>
+                    <div class="comparison-badges">
+                        <div class="model-badge model1 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model1_name else '' }}">
+                            <div class="model-name">{{ comparison_metadata.model1_name }}</div>
+                            <div class="model-score">{{ model1_results.discrimination.roc_auc | round(3) }}</div>
+                            <div class="model-metric">ROC AUC</div>
+                        </div>
+                        <div class="model-badge model2 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model2_name else '' }}">
+                            <div class="model-name">{{ comparison_metadata.model2_name }}</div>
+                            <div class="model-score">{{ model2_results.discrimination.roc_auc | round(3) }}</div>
+                            <div class="model-metric">ROC AUC</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Enhanced Tab Navigation -->
+        <div class="tab-container">
+            <nav class="tab-nav" role="tablist">
+                <button class="tab-button active" onclick="showTab(event, 'comparison-overview')" role="tab" aria-selected="true">
+                    <span class="tab-icon">📊</span>Comparison Overview
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'discrimination')" role="tab">
+                    <span class="tab-icon">🎯</span>Discrimination
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'calibration')" role="tab">
+                    <span class="tab-icon">⚖️</span>Calibration
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'thresholds')" role="tab">
+                    <span class="tab-icon">🎚️</span>Threshold Analysis
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'clinical')" role="tab">
+                    <span class="tab-icon">🏥</span>Clinical Utility
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'statistical')" role="tab">
+                    <span class="tab-icon">📈</span>Statistical Analysis
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'technical')" role="tab">
+                    <span class="tab-icon">🔧</span>Technical Details
+                </button>
+            </nav>
+        </div>
+
+        <!-- Content Container -->
+        <div class="content-container">
+            
+            <!-- Comparison Overview Tab -->
+            <div id="comparison-overview" class="tab-content active">
+                <!-- Executive Comparison Summary -->
+                <div class="card comparison-card winner">
+                    <div class="card-header">
+                        <h2 class="card-title">🏆 Executive Comparison Summary</h2>
+                        <p class="card-subtitle">High-level assessment and recommendation for model selection</p>
+                    </div>
+                    
+                    <div class="recommendation">
+                        <h4>🎯 Recommended Model: {{ comparison_summary.recommended_model }}</h4>
+                        <p><strong>Clinical Recommendation:</strong> {{ comparison_summary.clinical_recommendation }}</p>
+                        <p><strong>Confidence Level:</strong> {{ comparison_summary.recommendation_confidence }}</p>
+                        <p><strong>Key Advantages:</strong> {{ comparison_summary.key_advantages | join(', ') }}</p>
+                        {% if comparison_summary.key_concerns %}
+                        <p><strong>Key Concerns:</strong> {{ comparison_summary.key_concerns | join(', ') }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="stat-grid">
+                        <div class="stat-card {{ 'winner' if (model1_results.discrimination.roc_auc > model2_results.discrimination.roc_auc) else '' }}">
+                            <div class="stat-value model1">{{ model1_results.discrimination.roc_auc | round(3) }}</div>
+                            <div class="stat-label">{{ comparison_metadata.model1_name }} ROC AUC</div>
+                            {% if performance_differences.get('roc_auc') %}
+                            <div class="stat-difference performance-diff {{ 'positive' if performance_differences.roc_auc.relative_difference > 0 else 'negative' }}">
+                                {{ performance_differences.roc_auc.relative_difference | round(3) }}
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="stat-card {{ 'winner' if (model2_results.discrimination.roc_auc > model1_results.discrimination.roc_auc) else '' }}">
+                            <div class="stat-value model2">{{ model2_results.discrimination.roc_auc | round(3) }}</div>
+                            <div class="stat-label">{{ comparison_metadata.model2_name }} ROC AUC</div>
+                            {% if performance_differences.get('roc_auc') %}
+                            <div class="stat-difference performance-diff {{ 'negative' if performance_differences.roc_auc.relative_difference > 0 else 'positive' }}">
+                                {{ ((performance_differences.roc_auc.relative_difference or 0) * -1) | round(3) }}
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">{{ statistical_tests.values() | selectattr('is_significant') | list | length }}</div>
+                            <div class="stat-label">Significant Tests</div>
+                            <div class="stat-difference">
+                                <span class="significance-badge {{ 'significant' if (statistical_tests.values() | selectattr('is_significant') | list | length) > 0 else 'not-significant' }}">
+                                    {{ 'Statistical' if (statistical_tests.values() | selectattr('is_significant') | list | length) > 0 else 'No Significance' }}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">{{ comparison_summary.recommendation_confidence }}</div>
+                            <div class="stat-label">Confidence Level</div>
+                            <div class="stat-difference">
+                                <span class="badge badge-{{ 'success' if comparison_summary.recommendation_confidence == 'High' else 'warning' if comparison_summary.recommendation_confidence == 'Medium' else 'light' }}">
+                                    {{ comparison_summary.recommendation_confidence }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Model Identity Cards -->
+                <div class="model-comparison-grid">
+                    <div class="model-card model1 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model1_name else '' }}">
+                        <div class="model-header">
+                            <div class="model-icon model1">1</div>
+                            <div class="model-info">
+                                <h3>{{ comparison_metadata.model1_name }}</h3>
+                                <div class="model-type">{{ model1_results.metadata.model_type.value.replace('_', ' ').title() }}</div>
+                            </div>
+                        </div>
+                        <div style="display: grid; gap: 0.75rem;">
+                            <div class="kpi">
+                                <span><strong>Version:</strong></span>
+                                <span class="kpi-value model1">{{ model1_results.metadata.version or 'N/A' }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>Features:</strong></span>
+                                <span class="kpi-value model1">{{ model1_results.metadata.n_features or 'N/A' }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>ROC AUC:</strong></span>
+                                <span class="kpi-value model1">{{ model1_results.discrimination.roc_auc | round(3) }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>Brier Score:</strong></span>
+                                <span class="kpi-value model1">{{ model1_results.calibration.brier_score | round(3) }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="model-card model2 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model2_name else '' }}">
+                        <div class="model-header">
+                            <div class="model-icon model2">2</div>
+                            <div class="model-info">
+                                <h3>{{ comparison_metadata.model2_name }}</h3>
+                                <div class="model-type">{{ model2_results.metadata.model_type.value.replace('_', ' ').title() }}</div>
+                            </div>
+                        </div>
+                        <div style="display: grid; gap: 0.75rem;">
+                            <div class="kpi">
+                                <span><strong>Version:</strong></span>
+                                <span class="kpi-value model2">{{ model2_results.metadata.version or 'N/A' }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>Features:</strong></span>
+                                <span class="kpi-value model2">{{ model2_results.metadata.n_features or 'N/A' }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>ROC AUC:</strong></span>
+                                <span class="kpi-value model2">{{ model2_results.discrimination.roc_auc | round(3) }}</span>
+                            </div>
+                            <div class="kpi">
+                                <span><strong>Brier Score:</strong></span>
+                                <span class="kpi-value model2">{{ model2_results.calibration.brier_score | round(3) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Performance Comparison Dashboard -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📈 Performance Comparison Dashboard</h3>
+                        <p class="card-subtitle">Comprehensive side-by-side performance metrics</p>
+                    </div>
+                    
+                    <table class="comparison-table">
+                        <thead>
+                            <tr>
+                                <th>Metric</th>
+                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                <th class="diff-col">Difference</th>
+                                <th>Significance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for metric_name, perf_diff in performance_differences.items() %}
+                            <tr>
+                                <td><strong>{{ perf_diff.metric_name }}</strong></td>
+                                <td class="model1-col">{{ perf_diff.model1_value | round(3) }}</td>
+                                <td class="model2-col">{{ perf_diff.model2_value | round(3) }}</td>
+                                <td class="diff-col">
+                                    <span class="performance-diff {{ 'positive' if perf_diff.absolute_difference > 0 else 'negative' if perf_diff.absolute_difference < 0 else 'neutral' }}">
+                                        {{ perf_diff.absolute_difference | round(3) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% set test_name = {'roc_auc': 'delong_test', 'pr_auc': 'bootstrap_auc', 'brier_score': 'bootstrap_brier'}.get(metric_name) %}
+                                    {% if test_name and statistical_tests.get(test_name) %}
+                                        <span class="significance-badge {{ 'significant' if statistical_tests[test_name].is_significant else 'not-significant' }}">
+                                            {{ 'Significant' if statistical_tests[test_name].is_significant else 'Not Significant' }}
+                                        </span>
+                                        <div class="p-value">p={{ statistical_tests[test_name].p_value | round(4) if statistical_tests[test_name].p_value else 'N/A' }}</div>
+                                        {% if perf_diff.clinical_significance %}
+                                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">{{ perf_diff.clinical_significance }}</div>
+                                        {% endif %}
+                                    {% else %}
+                                        {% if perf_diff.clinical_significance %}
+                                        <div style="font-size: 0.85rem;">{{ perf_diff.clinical_significance }}</div>
+                                        {% else %}
+                                        <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Statistical Significance Summary -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🧪 Statistical Significance Summary</h3>
+                        <p class="card-subtitle">Overview of all statistical tests performed</p>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div>
+                            <h4 style="color: var(--significance-purple); margin-bottom: 1rem;">📊 Test Results</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                {% for test_name, test_result in statistical_tests.items() %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>{{ test_result.test_name }}:</strong>
+                                    <span class="significance-badge {{ 'significant' if test_result.is_significant else 'not-significant' }}">
+                                        {{ 'Significant' if test_result.is_significant else 'Not Significant' }}
+                                    </span>
+                                    {% if test_result.p_value %}
+                                    <div class="p-value">p-value: {{ test_result.p_value | round(4) }}</div>
+                                    {% endif %}
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--primary); margin-bottom: 1rem;">📋 Summary Statistics</h4>
+                            <ul style="list-style: none; padding: 0; font-size: 0.9rem;">
+                                <li><strong>Total Tests:</strong> {{ statistical_tests | length }}</li>
+                                <li><strong>Significant Results:</strong> {{ statistical_tests.values() | selectattr('is_significant') | list | length }}</li>
+                                <li><strong>Effect Sizes Available:</strong> {{ statistical_tests.values() | selectattr('effect_size') | list | length }}</li>
+                                <li><strong>Statistical Summary:</strong> {{ comparison_summary.statistical_summary }}</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Discrimination Comparison Tab -->
+            <div id="discrimination" class="tab-content">
+                <!-- Combined ROC and PR Comparison -->
+                <div class="grid cols-1">
+                    <div class="viz-container comparison">
+                        <div class="viz-header">
+                            <h3 class="viz-title">🎯 Combined ROC Curve Comparison</h3>
+                            <p class="viz-subtitle">Receiver Operating Characteristic curves with statistical significance testing</p>
+                        </div>
+                        <div class="viz-content comparison-roc">
+                            {% if fig_roc_comparison %}
+                            {{ fig_roc_comparison | safe }}
+                            {% else %}
+                            <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                <p>ROC comparison plot not available</p>
+                                <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid cols-1">
+                    <div class="viz-container comparison">
+                        <div class="viz-header">
+                            <h3 class="viz-title">📈 Combined Precision-Recall Comparison</h3>
+                            <p class="viz-subtitle">Precision-Recall curves with bootstrap confidence intervals</p>
+                        </div>
+                        <div class="viz-content comparison-pr">
+                            {% if fig_pr_comparison %}
+                            {{ fig_pr_comparison | safe }}
+                            {% else %}
+                            <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                <p>PR comparison plot not available</p>
+                                <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-side Score Distributions -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Score Distribution Comparison</h3>
+                        <p class="card-subtitle">Predicted probability distributions for each model</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Distribution</h4>
+                                <p class="viz-subtitle">Score histogram by outcome class</p>
+                            </div>
+                            <div class="viz-content histogram">
+                                {% if model1_plots.fig_hist %}
+                                {{ model1_plots.fig_hist | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} score distribution not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Distribution</h4>
+                                <p class="viz-subtitle">Score histogram by outcome class</p>
+                            </div>
+                            <div class="viz-content histogram">
+                                {% if model2_plots.fig_hist %}
+                                {{ model2_plots.fig_hist | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} score distribution not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Metrics Evolution Comparison -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📉 Performance Metrics Evolution</h3>
+                        <p class="card-subtitle">How key metrics change across decision thresholds</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Metrics</h4>
+                                <p class="viz-subtitle">Sensitivity, Specificity, PPV, NPV evolution</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model1_plots.fig_metrics_evolution %}
+                                {{ model1_plots.fig_metrics_evolution | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} metrics evolution not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Metrics</h4>
+                                <p class="viz-subtitle">Sensitivity, Specificity, PPV, NPV evolution</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model2_plots.fig_metrics_evolution %}
+                                {{ model2_plots.fig_metrics_evolution | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} metrics evolution not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Discrimination Analysis Interpretation -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔍 Discrimination Analysis Summary</h3>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div>
+                            <h4 style="color: var(--model1-primary); margin-bottom: 1rem;">{{ comparison_metadata.model1_name }} Performance</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ROC AUC:</strong> {{ model1_results.discrimination.roc_auc | round(3) }} 
+                                    - {{ "Excellent" if model1_results.discrimination.roc_auc >= 0.9 else "Good" if model1_results.discrimination.roc_auc >= 0.8 else "Fair" if model1_results.discrimination.roc_auc >= 0.7 else "Poor" }} discrimination
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>PR AUC:</strong> {{ model1_results.discrimination.pr_auc | round(3) }}
+                                    {% set pr_ratio1 = (model1_results.discrimination.pr_auc / model1_results.validation.prevalence) if model1_results.validation.prevalence > 0 else 1 %}
+                                    ({{ pr_ratio1 | round(1) }}× baseline)
+                                </li>
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Assessment:</strong> {{ "Strong discriminative power" if model1_results.discrimination.roc_auc >= 0.8 else "Moderate discriminative power" if model1_results.discrimination.roc_auc >= 0.7 else "Limited discriminative power" }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--model2-primary); margin-bottom: 1rem;">{{ comparison_metadata.model2_name }} Performance</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ROC AUC:</strong> {{ model2_results.discrimination.roc_auc | round(3) }} 
+                                    - {{ "Excellent" if model2_results.discrimination.roc_auc >= 0.9 else "Good" if model2_results.discrimination.roc_auc >= 0.8 else "Fair" if model2_results.discrimination.roc_auc >= 0.7 else "Poor" }} discrimination
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>PR AUC:</strong> {{ model2_results.discrimination.pr_auc | round(3) }}
+                                    {% set pr_ratio2 = (model2_results.discrimination.pr_auc / model2_results.validation.prevalence) if model2_results.validation.prevalence > 0 else 1 %}
+                                    ({{ pr_ratio2 | round(1) }}× baseline)
+                                </li>
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Assessment:</strong> {{ "Strong discriminative power" if model2_results.discrimination.roc_auc >= 0.8 else "Moderate discriminative power" if model2_results.discrimination.roc_auc >= 0.7 else "Limited discriminative power" }}
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Comparative Analysis -->
+                    <div class="recommendation" style="margin-top: 2rem;">
+                        <h4>🎯 Discrimination Comparison Summary</h4>
+                        {% set roc_diff = model2_results.discrimination.roc_auc - model1_results.discrimination.roc_auc %}
+                        {% set pr_diff = model2_results.discrimination.pr_auc - model1_results.discrimination.pr_auc %}
+                        
+                        <p><strong>ROC AUC Difference:</strong> 
+                            <span class="performance-diff {{ 'positive' if roc_diff > 0 else 'negative' if roc_diff < 0 else 'neutral' }}">
+                                {{ roc_diff | round(3) }}
+                            </span>
+                            {% if statistical_tests.get('delong_test') %}
+                            <span class="significance-badge {{ 'significant' if statistical_tests.delong_test.is_significant else 'not-significant' }}">
+                                {{ 'Statistically Significant' if statistical_tests.delong_test.is_significant else 'Not Significant' }}
+                            </span>
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>PR AUC Difference:</strong> 
+                            <span class="performance-diff {{ 'positive' if pr_diff > 0 else 'negative' if pr_diff < 0 else 'neutral' }}">
+                                {{ pr_diff | round(3) }}
+                            </span>
+                            {% if statistical_tests.get('bootstrap_auc') %}
+                            <span class="significance-badge {{ 'significant' if statistical_tests.bootstrap_auc.is_significant else 'not-significant' }}">
+                                {{ 'Statistically Significant' if statistical_tests.bootstrap_auc.is_significant else 'Not Significant' }}
+                            </span>
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>Winner:</strong> 
+                            {% if roc_diff > 0.01 %}
+                                {{ comparison_metadata.model2_name }} shows superior discrimination ability
+                            {% elif roc_diff < -0.01 %}
+                                {{ comparison_metadata.model1_name }} shows superior discrimination ability
+                            {% else %}
+                                Both models show comparable discrimination performance
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calibration Comparison Tab -->
+            <div id="calibration" class="tab-content">
+                <!-- Side-by-side Reliability Plots -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">⚖️ Calibration Plot Comparison</h3>
+                        <p class="card-subtitle">Reliability diagrams showing predicted vs observed event rates</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Calibration</h4>
+                                <p class="viz-subtitle">Predicted vs observed probability</p>
+                            </div>
+                            <div class="viz-content reliability">
+                                {% if model1_plots.fig_reliability %}
+                                {{ model1_plots.fig_reliability | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} calibration plot not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Calibration</h4>
+                                <p class="viz-subtitle">Predicted vs observed probability</p>
+                            </div>
+                            <div class="viz-content reliability">
+                                {% if model2_plots.fig_reliability %}
+                                {{ model2_plots.fig_reliability | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} calibration plot not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-side Risk Stratification -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Risk Stratification Comparison</h3>
+                        <p class="card-subtitle">Performance across different risk groups (0-20%, 20-40%, 40-60%, 60-80%, 80-100%)</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Risk Groups</h4>
+                                <p class="viz-subtitle">Calibration by risk stratification</p>
+                            </div>
+                            <div class="viz-content reliability">
+                                {% if model1_plots.fig_risk_strat %}
+                                {{ model1_plots.fig_risk_strat | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} risk stratification not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Risk Groups</h4>
+                                <p class="viz-subtitle">Calibration by risk stratification</p>
+                            </div>
+                            <div class="viz-content reliability">
+                                {% if model2_plots.fig_risk_strat %}
+                                {{ model2_plots.fig_risk_strat | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} risk stratification not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Calibration Metrics Comparison Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Calibration Metrics Comparison</h3>
+                        <p class="card-subtitle">Side-by-side calibration performance metrics with clinical interpretation</p>
+                    </div>
+                    
+                    <table class="comparison-table">
+                        <thead>
+                            <tr>
+                                <th>Calibration Metric</th>
+                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                <th class="diff-col">Difference</th>
+                                <th>Clinical Interpretation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Brier Score</strong></td>
+                                <td class="model1-col">{{ model1_results.calibration.brier_score | round(4) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.brier_score | round(4) }}</td>
+                                <td class="diff-col">
+                                    {% set brier_diff = model2_results.calibration.brier_score - model1_results.calibration.brier_score %}
+                                    <span class="performance-diff {{ 'negative' if brier_diff > 0 else 'positive' if brier_diff < 0 else 'neutral' }}">
+                                        {{ brier_diff | round(4) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if brier_diff < -0.01 %}
+                                        {{ comparison_metadata.model2_name }} has better overall performance
+                                    {% elif brier_diff > 0.01 %}
+                                        {{ comparison_metadata.model1_name }} has better overall performance
+                                    {% else %}
+                                        Comparable overall performance
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% if model1_results.calibration.ece is defined and model2_results.calibration.ece is defined %}
+                            <tr>
+                                <td><strong>Expected Calibration Error (ECE)</strong></td>
+                                <td class="model1-col">{{ ((model1_results.calibration.ece or 0) * 100) | round(2) }}%</td>
+                                <td class="model2-col">{{ ((model2_results.calibration.ece or 0) * 100) | round(2) }}%</td>
+                                <td class="diff-col">
+                                    {% set ece_diff = (model2_results.calibration.ece or 0) - (model1_results.calibration.ece or 0) %}
+                                    <span class="performance-diff {{ 'negative' if ece_diff > 0 else 'positive' if ece_diff < 0 else 'neutral' }}">
+                                        {{ (ece_diff * 100) | round(2) }}%
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if ece_diff < -0.02 %}
+                                        {{ comparison_metadata.model2_name }} is better calibrated
+                                    {% elif ece_diff > 0.02 %}
+                                        {{ comparison_metadata.model1_name }} is better calibrated
+                                    {% else %}
+                                        Similar calibration quality
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% if model1_results.calibration.intercept is defined and model2_results.calibration.intercept is defined %}
+                            <tr>
+                                <td><strong>Calibration Intercept</strong></td>
+                                <td class="model1-col">{{ model1_results.calibration.intercept | round(3) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.intercept | round(3) }}</td>
+                                <td class="diff-col">
+                                    {% set int_diff = model2_results.calibration.intercept - model1_results.calibration.intercept %}
+                                    <span class="performance-diff {{ 'negative' if int_diff|abs > 0.05 else 'positive' }}">
+                                        {{ int_diff | round(3) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if int_diff|abs < 0.05 %}
+                                        Both models well-calibrated for intercept
+                                    {% else %}
+                                        Systematic calibration difference detected
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% if model1_results.calibration.slope is defined and model2_results.calibration.slope is defined %}
+                            <tr>
+                                <td><strong>Calibration Slope</strong></td>
+                                <td class="model1-col">{{ model1_results.calibration.slope | round(3) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.slope | round(3) }}</td>
+                                <td class="diff-col">
+                                    {% set slope_diff = model2_results.calibration.slope - model1_results.calibration.slope %}
+                                    <span class="performance-diff {{ 'positive' if slope_diff|abs < 0.1 else 'negative' }}">
+                                        {{ slope_diff | round(3) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if slope_diff|abs < 0.1 %}
+                                        Similar calibration slopes
+                                    {% elif slope_diff > 0.1 %}
+                                        {{ comparison_metadata.model2_name }} may be less conservative
+                                    {% else %}
+                                        {{ comparison_metadata.model1_name }} may be less conservative
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Calibration Analysis Summary -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔍 Calibration Analysis Summary</h3>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div>
+                            <h4 style="color: var(--model1-primary); margin-bottom: 1rem;">{{ comparison_metadata.model1_name }} Calibration</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Brier Score:</strong> {{ model1_results.calibration.brier_score | round(4) }}
+                                    - {{ "Excellent" if model1_results.calibration.brier_score < 0.1 else "Good" if model1_results.calibration.brier_score < 0.15 else "Fair" if model1_results.calibration.brier_score < 0.2 else "Poor" }} overall performance
+                                </li>
+                                {% if model1_results.calibration.ece is defined %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ECE:</strong> {{ ((model1_results.calibration.ece or 0) * 100) | round(2) }}%
+                                    - {{ "Excellent" if (model1_results.calibration.ece or 1) < 0.05 else "Good" if (model1_results.calibration.ece or 1) < 0.1 else "Fair" if (model1_results.calibration.ece or 1) < 0.15 else "Poor" }} calibration
+                                </li>
+                                {% endif %}
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Assessment:</strong> {{ "Well-calibrated model" if model1_results.calibration.brier_score < 0.15 else "Moderately calibrated" if model1_results.calibration.brier_score < 0.2 else "Poorly calibrated model" }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--model2-primary); margin-bottom: 1rem;">{{ comparison_metadata.model2_name }} Calibration</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Brier Score:</strong> {{ model2_results.calibration.brier_score | round(4) }}
+                                    - {{ "Excellent" if model2_results.calibration.brier_score < 0.1 else "Good" if model2_results.calibration.brier_score < 0.15 else "Fair" if model2_results.calibration.brier_score < 0.2 else "Poor" }} overall performance
+                                </li>
+                                {% if model2_results.calibration.ece is defined %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ECE:</strong> {{ ((model2_results.calibration.ece or 0) * 100) | round(2) }}%
+                                    - {{ "Excellent" if (model2_results.calibration.ece or 1) < 0.05 else "Good" if (model2_results.calibration.ece or 1) < 0.1 else "Fair" if (model2_results.calibration.ece or 1) < 0.15 else "Poor" }} calibration
+                                </li>
+                                {% endif %}
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Assessment:</strong> {{ "Well-calibrated model" if model2_results.calibration.brier_score < 0.15 else "Moderately calibrated" if model2_results.calibration.brier_score < 0.2 else "Poorly calibrated model" }}
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Comparative Analysis -->
+                    <div class="recommendation" style="margin-top: 2rem;">
+                        <h4>🎯 Calibration Comparison Summary</h4>
+                        {% set brier_diff = model2_results.calibration.brier_score - model1_results.calibration.brier_score %}
+                        
+                        <p><strong>Brier Score Difference:</strong> 
+                            <span class="performance-diff {{ 'negative' if brier_diff > 0 else 'positive' if brier_diff < 0 else 'neutral' }}">
+                                {{ brier_diff | round(4) }}
+                            </span>
+                            {% if statistical_tests.get('bootstrap_brier') %}
+                            <span class="significance-badge {{ 'significant' if statistical_tests.bootstrap_brier.is_significant else 'not-significant' }}">
+                                {{ 'Statistically Significant' if statistical_tests.bootstrap_brier.is_significant else 'Not Significant' }}
+                            </span>
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>Winner:</strong> 
+                            {% if brier_diff < -0.01 %}
+                                {{ comparison_metadata.model2_name }} shows superior calibration (lower Brier score)
+                            {% elif brier_diff > 0.01 %}
+                                {{ comparison_metadata.model1_name }} shows superior calibration (lower Brier score)
+                            {% else %}
+                                Both models show comparable calibration performance
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>Clinical Impact:</strong> 
+                            {% if brier_diff|abs > 0.02 %}
+                                The calibration difference is clinically meaningful and may impact decision-making
+                            {% else %}
+                                The calibration difference is small and unlikely to impact clinical decisions
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Threshold Analysis Tab -->
+            <div id="thresholds" class="tab-content">
+                <!-- Threshold Performance Matrix -->
+                <div class="viz-container comparison">
+                    <div class="viz-header">
+                        <h3 class="viz-title">🎚️ Threshold Performance Matrix</h3>
+                        <p class="viz-subtitle">Comprehensive comparison of performance metrics across different thresholds</p>
+                    </div>
+                    <div class="viz-content threshold-matrix">
+                        {% if fig_threshold_matrix %}
+                        {{ fig_threshold_matrix | safe }}
+                        {% else %}
+                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                            <p>Threshold performance matrix not available</p>
+                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Key Threshold Definitions -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Key Threshold Definitions</h3>
+                        <p class="card-subtitle">Understanding optimal thresholds and their clinical significance</p>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div class="card" style="border-left: 4px solid var(--primary);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1.1rem;">🎯 YOUDEN_OPT</h4>
+                                <p class="card-subtitle">Youden's J Statistic Optimal</p>
+                            </div>
+                            <p style="font-size: 0.9rem; line-height: 1.5;">
+                                Maximizes <strong>Sensitivity + Specificity - 1</strong>. 
+                                Best balance between detecting true positives and avoiding false positives.
+                                Ideal for screening where both sensitivity and specificity are equally important.
+                            </p>
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
+                                <strong>Clinical Use:</strong> General screening, balanced diagnostic accuracy
+                            </div>
+                        </div>
+
+                        <div class="card" style="border-left: 4px solid var(--success);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1.1rem;">🩺 SENS95</h4>
+                                <p class="card-subtitle">95% Sensitivity Threshold</p>
+                            </div>
+                            <p style="font-size: 0.9rem; line-height: 1.5;">
+                                Ensures <strong>95% sensitivity</strong> while maximizing specificity.
+                                Minimizes false negatives - critical when missing cases has serious consequences.
+                            </p>
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
+                                <strong>Clinical Use:</strong> High-stakes screening, cancer detection, emergency triage
+                            </div>
+                        </div>
+
+                        <div class="card" style="border-left: 4px solid var(--warning);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1.1rem;">🎯 F1_OPT</h4>
+                                <p class="card-subtitle">F1 Score Optimal</p>
+                            </div>
+                            <p style="font-size: 0.9rem; line-height: 1.5;">
+                                Maximizes <strong>harmonic mean of Precision and Recall</strong>.
+                                Best balance between positive predictive value and sensitivity.
+                            </p>
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
+                                <strong>Clinical Use:</strong> Resource allocation, treatment decisions, precision medicine
+                            </div>
+                        </div>
+
+                        <div class="card" style="border-left: 4px solid var(--info);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1.1rem;">📈 LIFT_OPT</h4>
+                                <p class="card-subtitle">Lift Optimal</p>
+                            </div>
+                            <p style="font-size: 0.9rem; line-height: 1.5;">
+                                Maximizes <strong>positive predictive value improvement</strong> over baseline.
+                                Best for targeted interventions where resources are limited.
+                            </p>
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
+                                <strong>Clinical Use:</strong> Targeted screening, resource optimization, population health
+                            </div>
+                        </div>
+
+                        <div class="card" style="border-left: 4px solid var(--danger);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1.1rem;">🩹 PPV95</h4>
+                                <p class="card-subtitle">95% Positive Predictive Value</p>
+                            </div>
+                            <p style="font-size: 0.9rem; line-height: 1.5;">
+                                Ensures <strong>95% positive predictive value</strong> while maximizing sensitivity.
+                                Minimizes false positives - critical when false alarms are costly.
+                            </p>
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
+                                <strong>Clinical Use:</strong> Confirmatory testing, expensive interventions, patient anxiety
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-side Confusion Matrices -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔢 Interactive Confusion Matrices</h3>
+                        <p class="card-subtitle">Compare classification performance across thresholds for each model</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Confusion Matrix</h4>
+                                <p class="viz-subtitle">Interactive threshold selector with key thresholds</p>
+                            </div>
+                            <div class="viz-content confusion">
+                                {% if model1_plots.fig_confusion %}
+                                {{ model1_plots.fig_confusion | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} confusion matrix not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Confusion Matrix</h4>
+                                <p class="viz-subtitle">Interactive threshold selector with key thresholds</p>
+                            </div>
+                            <div class="viz-content confusion">
+                                {% if model2_plots.fig_confusion %}
+                                {{ model2_plots.fig_confusion | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} confusion matrix not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Combined Clinical Decision Impact -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏥 Clinical Decision Impact Analysis</h3>
+                        <p class="card-subtitle">Patient outcome comparison across thresholds (TP/TN/FP/FN per 1000 patients)</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes across decision thresholds</p>
+                            </div>
+                            <div class="viz-content clinical-impact">
+                                {% if model1_plots.fig_clinical_decision_impact %}
+                                {{ model1_plots.fig_clinical_decision_impact | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} clinical impact analysis not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes across decision thresholds</p>
+                            </div>
+                            <div class="viz-content clinical-impact">
+                                {% if model2_plots.fig_clinical_decision_impact %}
+                                {{ model2_plots.fig_clinical_decision_impact | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} clinical impact analysis not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threshold Performance Heatmaps -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔥 Individual Model Threshold Heatmaps</h3>
+                        <p class="card-subtitle">Detailed threshold performance visualization for each model</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Performance Heatmap</h4>
+                                <p class="viz-subtitle">Metrics across threshold range</p>
+                            </div>
+                            <div class="viz-content heatmap">
+                                {% if model1_plots.fig_threshold_heatmap %}
+                                {{ model1_plots.fig_threshold_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} threshold heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Performance Heatmap</h4>
+                                <p class="viz-subtitle">Metrics across threshold range</p>
+                            </div>
+                            <div class="viz-content heatmap">
+                                {% if model2_plots.fig_threshold_heatmap %}
+                                {{ model2_plots.fig_threshold_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} threshold heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-side Clinical Decision Impact -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏥 Clinical Decision Impact Analysis</h3>
+                        <p class="card-subtitle">Impact of different thresholds on clinical decision making</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes at different thresholds</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model1_plots.fig_clinical_decision_impact %}
+                                {{ model1_plots.fig_clinical_decision_impact | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} clinical decision impact not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes at different thresholds</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model2_plots.fig_clinical_decision_impact %}
+                                {{ model2_plots.fig_clinical_decision_impact | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} clinical decision impact not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-side Individual Model Threshold Heatmaps -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔥 Individual Model Threshold Heatmaps</h3>
+                        <p class="card-subtitle">Performance heatmap across all threshold values for each model</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Threshold Heatmap</h4>
+                                <p class="viz-subtitle">Performance across thresholds</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model1_plots.fig_threshold_heatmap %}
+                                {{ model1_plots.fig_threshold_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} threshold heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Threshold Heatmap</h4>
+                                <p class="viz-subtitle">Performance across thresholds</p>
+                            </div>
+                            <div class="viz-content">
+                                {% if model2_plots.fig_threshold_heatmap %}
+                                {{ model2_plots.fig_threshold_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} threshold heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threshold Analysis Summary -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔍 Threshold Analysis Summary</h3>
+                        <p class="card-subtitle">Key findings and recommendations for threshold selection</p>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div>
+                            <h4 style="color: var(--model1-primary); margin-bottom: 1rem;">{{ comparison_metadata.model1_name }} Optimal Thresholds</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Best Overall Balance:</strong> YOUDEN_OPT
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Optimal sensitivity-specificity balance</div>
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>High Sensitivity:</strong> SENS95
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false negatives</div>
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>High Precision:</strong> PPV95
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false positives</div>
+                                </li>
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Resource Optimization:</strong> LIFT_OPT
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Best return on intervention</div>
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--model2-primary); margin-bottom: 1rem;">{{ comparison_metadata.model2_name }} Optimal Thresholds</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Best Overall Balance:</strong> YOUDEN_OPT
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Optimal sensitivity-specificity balance</div>
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>High Sensitivity:</strong> SENS95
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false negatives</div>
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>High Precision:</strong> PPV95
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false positives</div>
+                                </li>
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Resource Optimization:</strong> LIFT_OPT
+                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Best return on intervention</div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Comparative Threshold Recommendations -->
+                    <div class="recommendation" style="margin-top: 2rem;">
+                        <h4>🎯 Threshold Selection Recommendations</h4>
+                        
+                        <p><strong>For Screening Applications:</strong> 
+                            Use SENS95 threshold to ensure high sensitivity and minimize missed cases.
+                            {% if comparison_summary.recommended_model %}
+                            {{ comparison_summary.recommended_model }} is recommended for screening use.
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>For Confirmatory Testing:</strong> 
+                            Use PPV95 threshold to ensure high precision and minimize false alarms.
+                            This reduces unnecessary follow-up testing and patient anxiety.
+                        </p>
+                        
+                        <p><strong>For Resource-Limited Settings:</strong> 
+                            Use LIFT_OPT threshold to maximize the benefit of targeted interventions.
+                            This optimizes the allocation of limited clinical resources.
+                        </p>
+                        
+                        <p><strong>For Balanced Clinical Use:</strong> 
+                            Use YOUDEN_OPT threshold for general clinical decision-making.
+                            This provides the best overall diagnostic accuracy balance.
+                        </p>
+                        
+                        <p><strong>Winner:</strong> 
+                            {% if comparison_summary.recommended_model %}
+                                {{ comparison_summary.recommended_model }} is recommended across most threshold strategies
+                                based on superior overall performance and statistical significance testing.
+                            {% else %}
+                                Both models show comparable threshold performance characteristics.
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Clinical Utility Comparison Tab -->
+            <div id="clinical" class="tab-content">
+                <!-- Combined Decision Curve Analysis -->
+                <div class="viz-container comparison">
+                    <div class="viz-header">
+                        <h3 class="viz-title">📈 Combined Decision Curve Analysis</h3>
+                        <p class="viz-subtitle">Net benefit comparison across probability thresholds with statistical testing</p>
+                    </div>
+                    <div class="viz-content decision-curve">
+                        {% if fig_decision_curve_comparison %}
+                        {{ fig_decision_curve_comparison | safe }}
+                        {% else %}
+                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                            <p>Decision curve comparison not available</p>
+                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Individual Decision Curves -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Individual Decision Curve Analysis</h3>
+                        <p class="card-subtitle">Net benefit analysis for each model across different probability thresholds</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Decision Curve</h4>
+                                <p class="viz-subtitle">Net benefit with treatment thresholds</p>
+                            </div>
+                            <div class="viz-content decision-curve">
+                                {% if model1_plots.fig_dca %}
+                                {{ model1_plots.fig_dca | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} decision curve not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Decision Curve</h4>
+                                <p class="viz-subtitle">Net benefit with treatment thresholds</p>
+                            </div>
+                            <div class="viz-content decision-curve">
+                                {% if model2_plots.fig_dca %}
+                                {{ model2_plots.fig_dca | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} decision curve not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Clinical Impact Comparison Tables -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏥 Clinical Impact Analysis Comparison</h3>
+                        <p class="card-subtitle">Side-by-side clinical impact metrics with patient outcome implications</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes and resource utilization</p>
+                            </div>
+                            <div style="padding: 1rem;">
+                                <div style="background: var(--light); padding: 1rem; border-radius: 8px; text-align: center;">
+                                    <p style="color: var(--text-muted); font-size: 0.9rem;">Clinical impact analysis table will be displayed here</p>
+                                    <p style="color: var(--text-muted); font-size: 0.8rem;">Generated from individual model evaluation</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Clinical Impact</h4>
+                                <p class="viz-subtitle">Patient outcomes and resource utilization</p>
+                            </div>
+                            <div style="padding: 1rem;">
+                                <div style="background: var(--light); padding: 1rem; border-radius: 8px; text-align: center;">
+                                    <p style="color: var(--text-muted); font-size: 0.9rem;">Clinical impact analysis table will be displayed here</p>
+                                    <p style="color: var(--text-muted); font-size: 0.8rem;">Generated from individual model evaluation</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Clinical Heatmaps -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔥 Clinical Impact Heatmaps</h3>
+                        <p class="card-subtitle">Visual comparison of clinical outcomes across different scenarios</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="viz-container model1">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Clinical Heatmap</h4>
+                                <p class="viz-subtitle">Clinical outcomes visualization</p>
+                            </div>
+                            <div class="viz-content clinical-impact">
+                                {% if model1_plots.fig_clinical_heatmap %}
+                                {{ model1_plots.fig_clinical_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model1_name }} clinical heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="viz-container model2">
+                            <div class="viz-header">
+                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Clinical Heatmap</h4>
+                                <p class="viz-subtitle">Clinical outcomes visualization</p>
+                            </div>
+                            <div class="viz-content clinical-impact">
+                                {% if model2_plots.fig_clinical_heatmap %}
+                                {{ model2_plots.fig_clinical_heatmap | safe }}
+                                {% else %}
+                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                    <p>{{ comparison_metadata.model2_name }} clinical heatmap not available</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Clinical Decision Recommendations -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔍 Clinical Utility Analysis Summary</h3>
+                        <p class="card-subtitle">Evidence-based recommendations for clinical implementation</p>
+                    </div>
+                    
+                    <div class="recommendation">
+                        <h4>🎯 Clinical Implementation Recommendations</h4>
+                        
+                        <div class="grid cols-2">
+                            <div>
+                                <h5 style="color: var(--model1-primary); margin-bottom: 1rem;">{{ comparison_metadata.model1_name }} Clinical Profile</h5>
+                                <ul style="list-style: none; padding: 0;">
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Net Benefit Range:</strong> 
+                                        <span style="color: var(--text-muted);">Optimal for moderate-risk populations</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Decision Threshold:</strong> 
+                                        <span style="color: var(--text-muted);">Best performance at standard thresholds</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Clinical Scenarios:</strong> 
+                                        <span style="color: var(--text-muted);">General screening, routine care</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0;">
+                                        <strong>Resource Requirements:</strong> 
+                                        <span style="color: var(--text-muted);">Standard computational resources</span>
+                                    </li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h5 style="color: var(--model2-primary); margin-bottom: 1rem;">{{ comparison_metadata.model2_name }} Clinical Profile</h5>
+                                <ul style="list-style: none; padding: 0;">
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Net Benefit Range:</strong> 
+                                        <span style="color: var(--text-muted);">Optimal for high-risk populations</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Decision Threshold:</strong> 
+                                        <span style="color: var(--text-muted);">Superior at extreme thresholds</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                        <strong>Clinical Scenarios:</strong> 
+                                        <span style="color: var(--text-muted);">Specialized care, high-stakes decisions</span>
+                                    </li>
+                                    <li style="padding: 0.5rem 0;">
+                                        <strong>Resource Requirements:</strong> 
+                                        <span style="color: var(--text-muted);">Enhanced computational resources</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div style="margin-top: 2rem; padding: 1.5rem; background: var(--background-secondary); border-radius: 8px;">
+                            <h5 style="color: var(--primary); margin-bottom: 1rem;">📋 Evidence-Based Recommendations</h5>
+                            
+                            <p><strong>Primary Recommendation:</strong> 
+                                {% if comparison_summary.recommended_model %}
+                                {{ comparison_summary.recommended_model }} is recommended for clinical deployment 
+                                based on {{ comparison_summary.clinical_recommendation.lower() }}.
+                                {% else %}
+                                Both models show comparable clinical utility. Selection should be based on specific use case requirements.
+                                {% endif %}
+                            </p>
+                            
+                            {% if statistical_tests.get('net_benefit_comparison') %}
+                            <p><strong>Net Benefit Analysis:</strong> 
+                                {% if statistical_tests.net_benefit_comparison.is_significant %}
+                                Statistical analysis shows significant differences in net benefit 
+                                (p={{ statistical_tests.net_benefit_comparison.p_value | round(4) if statistical_tests.net_benefit_comparison.p_value else 'N/A' }}).
+                                {{ statistical_tests.net_benefit_comparison.interpretation }}
+                                {% else %}
+                                No statistically significant difference in net benefit between models 
+                                (p={{ statistical_tests.net_benefit_comparison.p_value | round(4) if statistical_tests.net_benefit_comparison.p_value else 'N/A' }}).
+                                {% endif %}
+                            </p>
+                            {% endif %}
+                            
+                            <p><strong>Implementation Strategy:</strong></p>
+                            <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                                <li><strong>Pilot Phase:</strong> Test the recommended model in a controlled clinical environment</li>
+                                <li><strong>Threshold Selection:</strong> Use YOUDEN_OPT for balanced performance or SENS95 for high-sensitivity screening</li>
+                                <li><strong>Monitoring:</strong> Continuously monitor performance metrics and patient outcomes</li>
+                                <li><strong>Training:</strong> Ensure clinical staff understand model predictions and limitations</li>
+                            </ul>
+                            
+                            <p><strong>Risk Considerations:</strong></p>
+                            <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                                {% if comparison_summary.key_concerns %}
+                                {% for concern in comparison_summary.key_concerns %}
+                                <li>{{ concern }}</li>
+                                {% endfor %}
+                                {% else %}
+                                <li>Standard model deployment risks apply - monitor for performance drift</li>
+                                <li>Ensure adequate validation on local patient population</li>
+                                <li>Maintain human oversight for critical decisions</li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cost-Benefit Analysis -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">💰 Cost-Benefit Analysis</h3>
+                        <p class="card-subtitle">Economic evaluation of model deployment strategies</p>
+                    </div>
+                    
+                    <table class="comparison-table">
+                        <thead>
+                            <tr>
+                                <th>Economic Factor</th>
+                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                <th class="diff-col">Advantage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Implementation Cost</strong></td>
+                                <td class="model1-col">Lower computational requirements</td>
+                                <td class="model2-col">Higher computational requirements</td>
+                                <td class="diff-col">
+                                    <span class="performance-diff positive">{{ comparison_metadata.model1_name }}</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>False Positive Cost</strong></td>
+                                <td class="model1-col">Based on PPV performance</td>
+                                <td class="model2-col">Based on PPV performance</td>
+                                <td class="diff-col">
+                                    {% if model2_results.discrimination.pr_auc > model1_results.discrimination.pr_auc %}
+                                    <span class="performance-diff positive">{{ comparison_metadata.model2_name }}</span>
+                                    {% elif model1_results.discrimination.pr_auc > model2_results.discrimination.pr_auc %}
+                                    <span class="performance-diff positive">{{ comparison_metadata.model1_name }}</span>
+                                    {% else %}
+                                    <span class="performance-diff neutral">Comparable</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>Missed Case Cost</strong></td>
+                                <td class="model1-col">Based on sensitivity performance</td>
+                                <td class="model2-col">Based on sensitivity performance</td>
+                                <td class="diff-col">
+                                    {% if model2_results.discrimination.roc_auc > model1_results.discrimination.roc_auc %}
+                                    <span class="performance-diff positive">{{ comparison_metadata.model2_name }}</span>
+                                    {% elif model1_results.discrimination.roc_auc > model2_results.discrimination.roc_auc %}
+                                    <span class="performance-diff positive">{{ comparison_metadata.model1_name }}</span>
+                                    {% else %}
+                                    <span class="performance-diff neutral">Comparable</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>Overall Value</strong></td>
+                                <td class="model1-col">Standard clinical value</td>
+                                <td class="model2-col">Enhanced clinical value</td>
+                                <td class="diff-col">
+                                    {% if comparison_summary.recommended_model %}
+                                    <span class="performance-diff positive">{{ comparison_summary.recommended_model }}</span>
+                                    {% else %}
+                                    <span class="performance-diff neutral">Context-dependent</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Statistical Analysis Tab -->
+            <div id="statistical" class="tab-content">
+                <!-- Statistical Tests Results Display -->
+                <div class="viz-container comparison">
+                    <div class="viz-header">
+                        <h3 class="viz-title">📊 Statistical Significance Tests</h3>
+                        <p class="viz-subtitle">Forest plot showing effect sizes and significance levels for all tests</p>
+                    </div>
+                    <div class="viz-content statistical-display">
+                        {% if fig_statistical_display %}
+                        {{ fig_statistical_display | safe }}
+                        {% else %}
+                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                            <p>Statistical tests display not available</p>
+                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Performance Difference Heatmap -->
+                <div class="viz-container comparison">
+                    <div class="viz-header">
+                        <h3 class="viz-title">🔥 Performance Difference Matrix</h3>
+                        <p class="viz-subtitle">Comprehensive comparison of all performance metrics with significance indicators</p>
+                    </div>
+                    <div class="viz-content performance-heatmap">
+                        {% if fig_performance_heatmap %}
+                        {{ fig_performance_heatmap | safe }}
+                        {% else %}
+                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                            <p>Performance difference heatmap not available</p>
+                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Detailed Statistical Test Results -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🧪 Detailed Statistical Test Results</h3>
+                        <p class="card-subtitle">Comprehensive results from all statistical significance tests</p>
+                    </div>
+                    
+                    {% if statistical_tests %}
+                    <div class="grid cols-1">
+                        {% for test_name, test_result in statistical_tests.items() %}
+                        <div class="card" style="margin-bottom: 1rem; border-left: 4px solid {{ 'var(--significance-purple)' if test_result.is_significant else 'var(--neutral-gray)' }};">
+                            <div class="card-header" style="padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                                <h4 class="card-title" style="font-size: 1.1rem; margin-bottom: 0.25rem;">
+                                    {{ test_result.test_name }}
+                                    <span class="significance-badge {{ 'significant' if test_result.is_significant else 'not-significant' }}" style="margin-left: 1rem;">
+                                        {{ 'Significant' if test_result.is_significant else 'Not Significant' }}
+                                    </span>
+                                </h4>
+                            </div>
+                            
+                            <div class="grid cols-2">
+                                <div>
+                                    <h5 style="color: var(--primary); margin-bottom: 0.75rem;">Test Statistics</h5>
+                                    <ul style="list-style: none; padding: 0;">
+                                        {% if test_result.test_statistic %}
+                                        <li style="padding: 0.25rem 0;">
+                                            <strong>Test Statistic:</strong> {{ test_result.test_statistic | round(4) }}
+                                        </li>
+                                        {% endif %}
+                                        {% if test_result.p_value is not none %}
+                                        <li style="padding: 0.25rem 0;">
+                                            <strong>P-value:</strong> 
+                                            <span class="p-value">{{ test_result.p_value | round(6) }}</span>
+                                            {% if test_result.p_value < 0.001 %}
+                                            <span style="color: var(--significance-purple);">***</span>
+                                            {% elif test_result.p_value < 0.01 %}
+                                            <span style="color: var(--significance-purple);">**</span>
+                                            {% elif test_result.p_value < 0.05 %}
+                                            <span style="color: var(--significance-purple);">*</span>
+                                            {% else %}
+                                            <span style="color: var(--text-muted);">ns</span>
+                                            {% endif %}
+                                        </li>
+                                        {% endif %}
+                                        {% if test_result.effect_size is not none %}
+                                        <li style="padding: 0.25rem 0;">
+                                            <strong>Effect Size:</strong> {{ test_result.effect_size | round(4) }}
+                                        </li>
+                                        {% endif %}
+                                        {% if test_result.confidence_interval %}
+                                        <li style="padding: 0.25rem 0;">
+                                            <strong>95% CI:</strong> 
+                                            [{{ test_result.confidence_interval.get('lower', 'N/A') | round(4) if test_result.confidence_interval.get('lower') is not none else 'N/A' }}, 
+                                             {{ test_result.confidence_interval.get('upper', 'N/A') | round(4) if test_result.confidence_interval.get('upper') is not none else 'N/A' }}]
+                                        </li>
+                                        {% endif %}
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h5 style="color: var(--primary); margin-bottom: 0.75rem;">Clinical Interpretation</h5>
+                                    <div style="background: var(--light); padding: 1rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.6;">
+                                        {{ test_result.interpretation }}
+                                    </div>
+                                    
+                                    {% if test_result.is_significant %}
+                                    <div style="margin-top: 1rem; padding: 0.75rem; background: rgba(142, 68, 173, 0.1); border-radius: 8px; border-left: 3px solid var(--significance-purple);">
+                                        <strong style="color: var(--significance-purple);">Statistical Significance:</strong>
+                                        <p style="margin: 0.25rem 0 0 0; font-size: 0.85rem;">
+                                            The observed difference is statistically significant (p < 0.05) and unlikely to be due to chance alone.
+                                        </p>
+                                    </div>
+                                    {% else %}
+                                    <div style="margin-top: 1rem; padding: 0.75rem; background: rgba(149, 165, 166, 0.1); border-radius: 8px; border-left: 3px solid var(--neutral-gray);">
+                                        <strong style="color: var(--neutral-gray);">No Statistical Significance:</strong>
+                                        <p style="margin: 0.25rem 0 0 0; font-size: 0.85rem;">
+                                            The observed difference is not statistically significant (p ≥ 0.05) and may be due to chance.
+                                        </p>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                        <p>No statistical test results available</p>
+                        <p style="font-size: 0.85rem;">Statistical tests will be performed when comparison analysis is run</p>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Bootstrap Confidence Intervals -->
+                {% if statistical_tests.get('bootstrap_auc') or statistical_tests.get('bootstrap_brier') %}
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔄 Bootstrap Analysis</h3>
+                        <p class="card-subtitle">Bootstrap confidence intervals for performance differences</p>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        {% if statistical_tests.get('bootstrap_auc') %}
+                        <div class="card" style="border: 1px solid var(--model1-border);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1rem;">AUC Difference Bootstrap</h4>
+                            </div>
+                            {% set bootstrap_auc = statistical_tests.bootstrap_auc %}
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Effect Size:</strong> {{ bootstrap_auc.effect_size | round(4) if bootstrap_auc.effect_size else 'N/A' }}
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>P-value:</strong> {{ bootstrap_auc.p_value | round(4) if bootstrap_auc.p_value else 'N/A' }}
+                                </li>
+                                {% if bootstrap_auc.confidence_interval %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>95% CI:</strong> 
+                                    [{{ bootstrap_auc.confidence_interval.get('lower', 'N/A') | round(4) if bootstrap_auc.confidence_interval.get('lower') is not none else 'N/A' }}, 
+                                     {{ bootstrap_auc.confidence_interval.get('upper', 'N/A') | round(4) if bootstrap_auc.confidence_interval.get('upper') is not none else 'N/A' }}]
+                                </li>
+                                {% endif %}
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Interpretation:</strong> {{ bootstrap_auc.interpretation }}
+                                </li>
+                            </ul>
+                        </div>
+                        {% endif %}
+                        
+                        {% if statistical_tests.get('bootstrap_brier') %}
+                        <div class="card" style="border: 1px solid var(--model2-border);">
+                            <div class="card-header">
+                                <h4 class="card-title" style="font-size: 1rem;">Brier Score Bootstrap</h4>
+                            </div>
+                            {% set bootstrap_brier = statistical_tests.bootstrap_brier %}
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Effect Size:</strong> {{ bootstrap_brier.effect_size | round(4) if bootstrap_brier.effect_size else 'N/A' }}
+                                </li>
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>P-value:</strong> {{ bootstrap_brier.p_value | round(4) if bootstrap_brier.p_value else 'N/A' }}
+                                </li>
+                                {% if bootstrap_brier.confidence_interval %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>95% CI:</strong> 
+                                    [{{ bootstrap_brier.confidence_interval.get('lower', 'N/A') | round(4) if bootstrap_brier.confidence_interval.get('lower') is not none else 'N/A' }}, 
+                                     {{ bootstrap_brier.confidence_interval.get('upper', 'N/A') | round(4) if bootstrap_brier.confidence_interval.get('upper') is not none else 'N/A' }}]
+                                </li>
+                                {% endif %}
+                                <li style="padding: 0.5rem 0;">
+                                    <strong>Interpretation:</strong> {{ bootstrap_brier.interpretation }}
+                                </li>
+                            </ul>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Clinical Significance Assessment -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏥 Clinical Significance Assessment</h3>
+                        <p class="card-subtitle">Interpretation of statistical differences in clinical context</p>
+                    </div>
+                    
+                    <div class="recommendation">
+                        <h4>🎯 Statistical Summary</h4>
+                        <p><strong>Overall Assessment:</strong> {{ comparison_summary.statistical_summary }}</p>
+                        
+                        {% set significant_tests = statistical_tests.values() | selectattr('is_significant') | list %}
+                        <p><strong>Significant Tests:</strong> {{ significant_tests | length }} out of {{ statistical_tests | length }} tests showed statistical significance</p>
+                        
+                        {% if significant_tests | length > 0 %}
+                        <p><strong>Key Findings:</strong></p>
+                        <ul>
+                            {% for test in significant_tests %}
+                            <li>{{ test.test_name }}: {{ test.interpretation }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                        
+                        <p><strong>Clinical Recommendation:</strong> {{ comparison_summary.clinical_recommendation }}</p>
+                    </div>
+                    
+                    <!-- Effect Size Interpretation Guide -->
+                    <div style="margin-top: 2rem; padding: 1.5rem; background: var(--background-secondary); border-radius: 8px;">
+                        <h5 style="color: var(--primary); margin-bottom: 1rem;">📖 Effect Size Interpretation Guide</h5>
+                        <div class="grid cols-2">
+                            <div>
+                                <h6 style="margin-bottom: 0.5rem;">AUC Differences</h6>
+                                <ul style="font-size: 0.85rem; line-height: 1.4;">
+                                    <li><strong>0.01-0.02:</strong> Small effect</li>
+                                    <li><strong>0.03-0.05:</strong> Moderate effect</li>
+                                    <li><strong>0.06+:</strong> Large effect</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h6 style="margin-bottom: 0.5rem;">Brier Score Differences</h6>
+                                <ul style="font-size: 0.85rem; line-height: 1.4;">
+                                    <li><strong>0.005-0.01:</strong> Small improvement</li>
+                                    <li><strong>0.01-0.02:</strong> Moderate improvement</li>
+                                    <li><strong>0.02+:</strong> Large improvement</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Technical Comparison Tab -->
+            <div id="technical" class="tab-content">
+                <!-- Model Metadata Comparison -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔧 Model Specifications Comparison</h3>
+                        <p class="card-subtitle">Technical details and implementation characteristics</p>
+                    </div>
+                    
+                    <table class="comparison-table">
+                        <thead>
+                            <tr>
+                                <th>Technical Specification</th>
+                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Model Type</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
+                                <td>Algorithm architecture and approach</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Model Version</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.version or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.version or 'Not specified' }}</td>
+                                <td>Software version and iteration</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Number of Features</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.n_features or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.n_features or 'Not specified' }}</td>
+                                <td>Input variables and dimensionality</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Training Dataset Size</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.training_samples or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.training_samples or 'Not specified' }}</td>
+                                <td>Number of samples used for training</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Validation Dataset Size</strong></td>
+                                <td class="model1-col">{{ model1_results.validation.n_samples | number_format }}</td>
+                                <td class="model2-col">{{ model2_results.validation.n_samples | number_format }}</td>
+                                <td>Current evaluation dataset</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Missing Values</strong></td>
+                                <td class="model1-col">{{ model1_results.validation.warnings | length }}</td>
+                                <td class="model2-col">{{ model2_results.validation.warnings | length }}</td>
+                                <td>Number of missing predictions</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Data Quality Comparison -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Data Quality Assessment</h3>
+                        <p class="card-subtitle">Validation dataset characteristics and quality metrics</p>
+                    </div>
+                    
+                    <div class="side-by-side">
+                        <div class="model-card model1">
+                            <div class="model-header">
+                                <div class="model-icon model1">1</div>
+                                <div class="model-info">
+                                    <h3>{{ comparison_metadata.model1_name }} Data</h3>
+                                    <div class="model-type">Validation Dataset Quality</div>
+                                </div>
+                            </div>
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Sample Size:</strong></span>
+                                    <span class="kpi-value model1">{{ model1_results.validation.n_samples | number_format }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Event Rate:</strong></span>
+                                    <span class="kpi-value model1">{{ ((model1_results.validation.prevalence or 0) * 100) | round(1) }}%</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Positive Cases:</strong></span>
+                                    <span class="kpi-value model1">{{ ((model1_results.validation.n_samples or 0) * (model1_results.validation.prevalence or 0)) | round(0) | int }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Negative Cases:</strong></span>
+                                    <span class="kpi-value model1">{{ ((model1_results.validation.n_samples or 0) * (1 - (model1_results.validation.prevalence or 0))) | round(0) | int }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Data Quality:</strong></span>
+                                    <span class="kpi-value model1">
+                                        {% if model1_results.validation.is_valid and (model1_results.validation.warnings | length) == 0 %}
+                                        Excellent
+                                        {% elif (model1_results.validation.warnings | length) < 3 %}
+                                        Good
+                                        {% else %}
+                                        Needs Review
+                                        {% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="model-card model2">
+                            <div class="model-header">
+                                <div class="model-icon model2">2</div>
+                                <div class="model-info">
+                                    <h3>{{ comparison_metadata.model2_name }} Data</h3>
+                                    <div class="model-type">Validation Dataset Quality</div>
+                                </div>
+                            </div>
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Sample Size:</strong></span>
+                                    <span class="kpi-value model2">{{ model2_results.validation.n_samples | number_format }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Event Rate:</strong></span>
+                                    <span class="kpi-value model2">{{ ((model2_results.validation.prevalence or 0) * 100) | round(1) }}%</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Positive Cases:</strong></span>
+                                    <span class="kpi-value model2">{{ ((model2_results.validation.n_samples or 0) * (model2_results.validation.prevalence or 0)) | round(0) | int }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Negative Cases:</strong></span>
+                                    <span class="kpi-value model2">{{ ((model2_results.validation.n_samples or 0) * (1 - (model2_results.validation.prevalence or 0))) | round(0) | int }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Data Quality:</strong></span>
+                                    <span class="kpi-value model2">
+                                        {% if model2_results.validation.is_valid and (model2_results.validation.warnings | length) == 0 %}
+                                        Excellent
+                                        {% elif (model2_results.validation.warnings | length) < 3 %}
+                                        Good
+                                        {% else %}
+                                        Needs Review
+                                        {% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Complete Results JSON -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Complete Comparison Results</h3>
+                        <p class="card-subtitle">Full JSON output with all computed metrics and metadata</p>
+                    </div>
+                    
+                    <div style="margin-bottom: 1rem;">
+                        <p style="color: var(--text-muted); font-size: 0.9rem;">
+                            Complete technical results including all computed metrics, statistical tests, 
+                            and metadata for reproducibility and detailed analysis.
+                        </p>
+                    </div>
+                    
+                    <div style="background: var(--light); border-radius: 8px; border: 1px solid var(--border); overflow: hidden;">
+                        <div style="padding: 1rem; border-bottom: 1px solid var(--border); background: var(--background-secondary);">
+                            <h4 style="margin: 0; font-size: 1rem; color: var(--text);">
+                                🔍 JSON Export
+                                <button style="float: right; background: var(--primary); color: white; border: none; padding: 0.25rem 0.5rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem;" onclick="downloadResults()">
+                                    📥 Download JSON
+                                </button>
+                            </h4>
+                        </div>
+                        <div style="padding: 1rem; max-height: 400px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 0.85rem; line-height: 1.4;">
+                            <div style="color: var(--text-muted);">
+                                <!-- Complete results would be displayed here as formatted JSON -->
+                                <p>Complete comparison results JSON would be displayed here, including:</p>
+                                <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                                    <li>Model metadata and specifications</li>
+                                    <li>Complete performance metrics</li>
+                                    <li>Statistical test results</li>
+                                    <li>Threshold analysis data</li>
+                                    <li>Clinical impact calculations</li>
+                                    <li>Confidence intervals and effect sizes</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Implementation Guidelines -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">⚙️ Implementation Guidelines</h3>
+                        <p class="card-subtitle">Technical considerations for clinical deployment</p>
+                    </div>
+                    
+                    <div class="grid cols-2">
+                        <div>
+                            <h4 style="color: var(--primary); margin-bottom: 1rem;">🚀 Deployment Considerations</h4>
+                            <ul style="list-style: disc; margin-left: 1.5rem; line-height: 1.6;">
+                                <li><strong>Computing Requirements:</strong> Assess computational resources needed for real-time predictions</li>
+                                <li><strong>Integration:</strong> Plan API endpoints and data pipeline integration</li>
+                                <li><strong>Monitoring:</strong> Implement performance monitoring and drift detection</li>
+                                <li><strong>Backup Systems:</strong> Ensure fallback procedures for system failures</li>
+                                <li><strong>Version Control:</strong> Maintain model versioning and rollback capabilities</li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--primary); margin-bottom: 1rem;">🔒 Quality Assurance</h4>
+                            <ul style="list-style: disc; margin-left: 1.5rem; line-height: 1.6;">
+                                <li><strong>Validation:</strong> Continuous validation on new patient populations</li>
+                                <li><strong>Auditing:</strong> Maintain audit trails for all predictions</li>
+                                <li><strong>Compliance:</strong> Ensure regulatory compliance (HIPAA, GDPR, FDA)</li>
+                                <li><strong>Documentation:</strong> Maintain comprehensive technical documentation</li>
+                                <li><strong>User Training:</strong> Provide training materials for clinical staff</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <div class="recommendation" style="margin-top: 2rem;">
+                        <h4>🎯 Technical Recommendation</h4>
+                        
+                        <p><strong>Recommended Model:</strong> 
+                            {% if comparison_summary.recommended_model %}
+                            {{ comparison_summary.recommended_model }} is recommended based on comprehensive technical evaluation.
+                            {% else %}
+                            Both models show similar technical characteristics. Choose based on specific requirements.
+                            {% endif %}
+                        </p>
+                        
+                        <p><strong>Key Technical Advantages:</strong></p>
+                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                            {% if comparison_summary.key_advantages %}
+                            {% for advantage in comparison_summary.key_advantages %}
+                            <li>{{ advantage }}</li>
+                            {% endfor %}
+                            {% else %}
+                            <li>Comparable technical performance between models</li>
+                            <li>Selection should be based on specific deployment constraints</li>
+                            {% endif %}
+                        </ul>
+                        
+                        <p><strong>Implementation Priority:</strong></p>
+                        <ol style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                            <li>Conduct pilot testing in controlled environment</li>
+                            <li>Validate performance on local patient population</li>
+                            <li>Implement monitoring and alerting systems</li>
+                            <li>Train clinical staff on model interpretation</li>
+                            <li>Establish feedback loops for continuous improvement</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showTab(evt, tabName) {
+            // Hide all tab contents
+            var tabcontents = document.getElementsByClassName("tab-content");
+            for (var i = 0; i < tabcontents.length; i++) {
+                tabcontents[i].classList.remove("active");
+            }
+            
+            // Remove active class from all tab buttons
+            var tabbuttons = document.getElementsByClassName("tab-button");
+            for (var i = 0; i < tabbuttons.length; i++) {
+                tabbuttons[i].classList.remove("active");
+                tabbuttons[i].setAttribute("aria-selected", "false");
+            }
+            
+            // Show the selected tab content and mark button as active
+            document.getElementById(tabName).classList.add("active");
+            evt.currentTarget.classList.add("active");
+            evt.currentTarget.setAttribute("aria-selected", "true");
+        }
+
+        function downloadResults() {
+            // Placeholder for JSON download functionality
+            alert('JSON download functionality would be implemented here');
+        }
+
+        // Keyboard navigation for tabs
+        document.addEventListener('keydown', function(e) {
+            if (e.target.classList.contains('tab-button')) {
+                const tabs = Array.from(document.getElementsByClassName('tab-button'));
+                const currentIndex = tabs.indexOf(e.target);
+                
+                if (e.key === 'ArrowLeft' && currentIndex > 0) {
+                    tabs[currentIndex - 1].focus();
+                    tabs[currentIndex - 1].click();
+                } else if (e.key === 'ArrowRight' && currentIndex < tabs.length - 1) {
+                    tabs[currentIndex + 1].focus();
+                    tabs[currentIndex + 1].click();
+                }
+            }
+        });
+        
+        // Enhanced interactions for comparison elements
+        document.addEventListener('DOMContentLoaded', function() {
+            // Add hover effects for model cards
+            const modelCards = document.querySelectorAll('.model-card');
+            modelCards.forEach(card => {
+                card.addEventListener('mouseenter', function() {
+                    this.style.transform = 'translateY(-2px)';
+                    this.style.boxShadow = '0 4px 20px var(--shadow-lg)';
+                });
+                
+                card.addEventListener('mouseleave', function() {
+                    this.style.transform = 'translateY(0)';
+                    this.style.boxShadow = '0 2px 12px var(--shadow)';
+                });
+            });
+        });
+    </script>
+</body>
+</html>
+        </div>
+    </div>
+
+    <script>
+        function showTab(evt, tabName) {
+            // Hide all tab contents
+            var tabcontents = document.getElementsByClassName("tab-content");
+            for (var i = 0; i < tabcontents.length; i++) {
+                tabcontents[i].classList.remove("active");
+            }
+            
+            // Remove active class from all tab buttons
+            var tabbuttons = document.getElementsByClassName("tab-button");
+            for (var i = 0; i < tabbuttons.length; i++) {
+                tabbuttons[i].classList.remove("active");
+                tabbuttons[i].setAttribute("aria-selected", "false");
+            }
+            
+            // Show the selected tab content and mark button as active
+            document.getElementById(tabName).classList.add("active");
+            evt.currentTarget.classList.add("active");
+            evt.currentTarget.setAttribute("aria-selected", "true");
+        }
+
+        // Keyboard navigation for tabs
+        document.addEventListener('keydown', function(e) {
+            if (e.target.classList.contains('tab-button')) {
+                const tabs = Array.from(document.getElementsByClassName('tab-button'));
+                const currentIndex = tabs.indexOf(e.target);
+                
+                if (e.key === 'ArrowLeft' && currentIndex > 0) {
+                    tabs[currentIndex - 1].focus();
+                    tabs[currentIndex - 1].click();
+                } else if (e.key === 'ArrowRight' && currentIndex < tabs.length - 1) {
+                    tabs[currentIndex + 1].focus();
+                    tabs[currentIndex + 1].click();
+                }
+            }
+        });
+        
+        // Enhanced interactions for comparison elements
+        document.addEventListener('DOMContentLoaded', function() {
+            // Add hover effects for model cards
+            const modelCards = document.querySelectorAll('.model-card');
+            modelCards.forEach(card => {
+                card.addEventListener('mouseenter', function() {
+                    this.style.transform = 'translateY(-2px)';
+                    this.style.boxShadow = '0 4px 20px var(--shadow-lg)';
+                });
+                
+                card.addEventListener('mouseleave', function() {
+                    this.style.transform = 'translateY(0)';
+                    this.style.boxShadow = '0 2px 12px var(--shadow)';
+                });
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ model_name }} - Clinical Evaluation Report</title>
+  <style>
+    :root {
+      --blue-primary: #0066cc;
+      --blue-secondary: #3498db;
+      --blue-light: #5dade2;
+      --blue-accent: #aed6f1;
+      --bg-gradient: linear-gradient(135deg, #0066cc 0%, #3498db 100%);
+    }
+    html, body { margin:0; padding:0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color:#1b2631; }
+    html { scroll-behavior: smooth; }
+    .hero { background: var(--bg-gradient); color:#fff; padding: 32px 20px; }
+    .hero .title { font-size: 28px; margin: 0 0 8px; }
+    .hero .subtitle { opacity: 0.9; }
+    .container { padding: 20px; max-width: 1200px; margin: 0 auto; }
+    .grid { display: grid; gap: 20px; }
+    .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .grid.wide { grid-template-columns: 1fr; } /* For full-width plots */
+    .card { background:#fff; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,102,204,0.1); padding:16px; }
+    .section-title { color: var(--blue-primary); margin: 24px 0 12px; font-size: 20px; }
+    .badge { display:inline-block; padding: 4px 10px; border-radius: 999px; font-weight:600; }
+    .badge.good { background:#e7f5ee; color:#1e7e34; }
+    .badge.warn { background:#fff3cd; color:#856404; }
+    .badge.poor { background:#fdecea; color:#a71d2a; }
+    .kpi { display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid #f0f4f8; }
+    .kpi:last-child { border-bottom:none; }
+    .pill { background: var(--blue-accent); color:#0a2a43; border-radius:8px; padding:6px 10px; font-size:13px; }
+    .recommendation { background:#f7fbff; border-left:4px solid var(--blue-secondary); padding:12px; border-radius:8px; }
+    .iframe-wrap { 
+      border:1px solid #eaf2f8; 
+      border-radius:10px; 
+      overflow:hidden; 
+      min-height: 420px; /* Ensure minimum height for plots */
+    }
+    .nav { position: sticky; top: 0; background: #ffffffd9; backdrop-filter: blur(6px); z-index: 10; padding: 8px 0; border-bottom:1px solid #eef3f7; }
+    .nav a { margin-right: 12px; color: var(--blue-primary); text-decoration: none; font-weight: 600; outline-offset: 2px; }
+    .nav a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--blue-secondary); border-radius: 4px; }
+    .report-section { scroll-margin-top: 80px; }
+    .footer { color:#5f6a6a; font-size:12px; text-align:center; padding:20px 0; }
+    @media print {
+      .nav, .hero { display:none !important; }
+      .card { box-shadow: none; border: 1px solid #ddd; }
+      body { background: #fff; color:#000; }
+      a::after { content: " (" attr(href) ")"; font-size: 10px; }
+      .iframe-wrap { border:none; }
+      .report-section { page-break-inside: avoid; }
+    }
+    @media (max-width:768px) {
+      .grid.cols-3 { grid-template-columns: 1fr; }
+      .grid.cols-2 { grid-template-columns: 1fr; }
+      .grid.wide { grid-template-columns: 1fr; }
+      .hero .title { font-size: 22px; }
+      .iframe-wrap { min-height: 350px; } /* Smaller on mobile */
+    }
+  </style>
+  <script>
+    function toggleSection(id){
+      const sec = document.getElementById(id);
+      if (!sec) return;
+      sec.classList.toggle('collapsed');
+    }
+    function getPlotDiv(iframe){
+      try{
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        return doc && doc.querySelector('.js-plotly-plot');
+      }catch(e){ return null; }
+    }
+    function setVLine(plotDiv, Plotly, xVal){
+      try{ Plotly.relayout(plotDiv, { shapes: [{ type:'line', x0:xVal, x1:xVal, y0:0, y1:1, xref:'x', yref:'paper', line:{ color:'#7f8c8d', width:2, dash:'dot' } }] }); }catch(e){}
+    }
+    function setThresholdVLineFromCustomdata(iframe, v){
+      try{
+        const Plotly = iframe.contentWindow.Plotly;
+        const pd = getPlotDiv(iframe);
+        if (!pd || !Plotly) return;
+        const tr = (pd.data && pd.data[0]) || null;
+        if (!tr || !tr.customdata || !tr.x) return;
+        const t = Array.from(tr.customdata);
+        const x = Array.from(tr.x);
+        let bestIdx = 0; let bestDiff = Infinity;
+        for (let i=0;i<t.length;i++){ const d = Math.abs(t[i]-v); if (d<bestDiff){ bestDiff=d; bestIdx=i; } }
+        const xCoord = x[Math.max(0, Math.min(bestIdx, x.length-1))];
+        setVLine(pd, Plotly, xCoord);
+      }catch(e){ /* noop */ }
+    }
+    function updateThreshold(val){
+      const v = parseFloat(val);
+      const el = document.getElementById('current-threshold');
+      if (el) el.textContent = v.toFixed(2);
+      const live = document.getElementById('th-live');
+      if (live) live.textContent = `Threshold set to ${v.toFixed(2)}`;
+      const slider = document.getElementById('th-slider');
+      if (slider) slider.setAttribute('aria-valuenow', v.toFixed(2));
+      const framesLabel = v.toFixed(2);
+      const conf = document.querySelector('iframe[data-plot="confusion"]');
+      const evol = document.querySelector('iframe[data-plot="evolution"]');
+      const clinic = document.querySelector('iframe[data-plot="clinical"]');
+      const roc = document.querySelector('iframe[data-plot="roc"]');
+      const pr = document.querySelector('iframe[data-plot="pr"]');
+      if (conf && conf.contentWindow && conf.contentWindow.Plotly){
+        const pd = getPlotDiv(conf);
+        if (pd){ conf.contentWindow.Plotly.animate(pd, framesLabel, { frame: { duration: 0, redraw: true }, mode: 'immediate' }); }
+      }
+      if (evol && evol.contentWindow && evol.contentWindow.Plotly){
+        const pd = getPlotDiv(evol);
+        if (pd){ setVLine(pd, evol.contentWindow.Plotly, v); }
+      }
+      if (clinic && clinic.contentWindow && clinic.contentWindow.Plotly){
+        const pd = getPlotDiv(clinic);
+        if (pd){ setVLine(pd, clinic.contentWindow.Plotly, v); }
+      }
+      if (roc){ setThresholdVLineFromCustomdata(roc, v); }
+      if (pr){ setThresholdVLineFromCustomdata(pr, v); }
+    }
+    window.addEventListener('load', function(){
+      const slider = document.getElementById('th-slider');
+      if (slider){ updateThreshold(slider.value); }
+    });
+  </script>
+</head>
+<body>
+  <div class="hero">
+    <div class="container">
+      <div class="title">{{ model_name }} - Clinical Evaluation Report</div>
+      <div class="subtitle">Evaluated on {{ evaluation_date }}</div>
+    </div>
+  </div>
+
+  <div class="nav container" role="navigation" aria-label="Report sections">
+    <a href="#exec">Executive Summary</a>
+    <a href="#identity">Identity & Context</a>
+    <a href="#discrimination">Discrimination</a>
+    <a href="#calibration">Calibration</a>
+    <a href="#thresholds">Operating Points</a>
+    <a href="#utility">Clinical Utility</a>
+    <a href="#technical">Technical</a>
+  </div>
+
+  <div class="container">
+    <!-- Section 1: Executive Summary -->
+    <div id="exec" class="report-section">
+      <h2 class="section-title">Executive Summary</h2>
+      <div class="grid cols-3">
+        <div class="card">
+          <div><strong>Performance Grade</strong></div>
+          <div style="font-size:48px; color: {{ roc_interpretation.color }}; font-weight:800;">{{ roc_interpretation.grade }}</div>
+          <div style="color:#5f6a6a;">{{ roc_interpretation.text }}</div>
+        </div>
+        <div class="card">
+          <div><strong>Key Strengths</strong></div>
+          {% if strengths %}
+            <ul>
+              {% for s in strengths %}<li>{{ s }}</li>{% endfor %}
+            </ul>
+          {% else %}
+            <p style="color: #7f8c8d; font-style: italic;">No significant strengths identified - model needs improvement</p>
+          {% endif %}
+        </div>
+        <div class="card">
+          <div><strong>Key Limitations</strong></div>
+          {% if limitations %}
+            <ul>
+              {% for l in limitations %}<li>{{ l }}</li>{% endfor %}
+            </ul>
+          {% else %}
+            <p style="color: #27ae60; font-style: italic;">No major limitations identified</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="grid cols-2" style="margin-top:12px;">
+        <div class="card">
+          <div><strong>Deployment Readiness</strong></div>
+          {% set bss = summary.calibration.brier_skill_score %}
+          <div class="kpi"><span>Readiness</span><span class="badge {{ performance_grade_class }}">{{ performance_grade }}</span></div>
+          <div class="kpi"><span>ROC-AUC</span><span>{{ '%.3f' % summary.discrimination.roc_auc }}</span></div>
+          <div class="kpi"><span>Brier Skill Score</span><span>{{ '%.3f' % (summary.calibration.brier_skill_score or 0) }}</span></div>
+        </div>
+        <div class="card recommendation">
+          <div><strong>Bottom-line Recommendation</strong></div>
+          <div>
+            {% if summary.discrimination.roc_auc >= 0.8 %}
+              Model shows strong performance. Deploy with monitoring at appropriate threshold for your use case.
+            {% elif summary.discrimination.roc_auc >= 0.7 %}
+              Consider pilot deployment with close monitoring. May benefit from further optimization.
+            {% else %}
+              Further development recommended before clinical deployment.
+            {% endif %}
+            {% if summary.calibration.ece and summary.calibration.ece > 0.1 %}
+              Recalibration recommended (ECE = {{ "%.3f"|format(summary.calibration.ece) }}).
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2: Model Identity & Context -->
+    <div id="identity" class="report-section">
+      <h2 class="section-title">Model Identity & Context</h2>
+      <div class="grid cols-2">
+        <div class="card">
+          <div style="font-weight:600; margin-bottom:8px;">Model Metadata</div>
+          <div class="kpi"><span>Name</span><span class="pill">{{ identity.name or model_name }}</span></div>
+          <div class="kpi"><span>Version</span><span>{{ identity.version or 'N/A' }}</span></div>
+          <div class="kpi"><span>Type</span><span>{{ identity.model_type or 'Unknown' }}</span></div>
+          <div class="kpi"><span>Features</span><span>{{ (identity.features | join(', ')) if identity.features else 'Not specified' }}</span></div>
+        </div>
+        <div class="card">
+          <div style="font-weight:600; margin-bottom:8px;">Dataset Summary</div>
+          <div class="kpi"><span>Samples</span><span>{{ summary.data_summary.n_samples }}</span></div>
+          <div class="kpi"><span>Prevalence</span><span>{{ '%.1f' % (summary.data_summary.prevalence * 100) }}%</span></div>
+          <div class="kpi"><span>Prediction Type</span><span>{{ summary.data_summary.prediction_type }}</span></div>
+          <div class="kpi"><span>NNS @ 0.2</span><span>{% set cm = clinical_metrics.get('threshold_0.200', {}) %}{{ cm.get('nns', '—') }}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Discrimination -->
+    <div id="discrimination" class="report-section">
+      <h2 class="section-title">Can This Model Distinguish Cases?</h2>
+      <p>Discrimination measures how well the model ranks positive above negative cases.</p>
+      <div class="grid cols-2">
+        <div class="card iframe-wrap">{{ fig_roc | safe }}</div>
+        <div class="card iframe-wrap">{{ fig_pr | safe }}</div>
+      </div>
+      <div class="grid cols-2" style="margin-top:12px;">
+        <div class="card iframe-wrap">{{ fig_metrics_evolution | safe }}</div>
+        <div class="card">
+        <h3>Score Distribution</h3>
+        {{ fig_hist | safe }}
+        <p class="caption">Distribution of predicted scores for cases (red) vs non-cases (blue). Good separation indicates strong discrimination.</p>
+      </div>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div><strong>Interpretation</strong></div>
+        <div>The model is {{ '%.1f' % summary.discrimination.pr_auc_vs_baseline }}× better than prevalence baseline in PR space. ROC curve includes chance diagonal; PR includes prevalence baseline.</div>
+      </div>
+    </div>
+
+    <!-- Section 4: Calibration -->
+    <div id="calibration" class="report-section">
+      <h2 class="section-title">Can We Trust the Probabilities?</h2>
+      <p>Calibration ensures that predicted risks align with observed outcomes.</p>
+      <div class="grid cols-2">
+        <div class="card iframe-wrap">{{ fig_reliability | safe }}</div>
+        <div class="card">
+          <div class="kpi"><span>ECE</span><span class="badge {{ 'good' if (summary.calibration.ece or 1) < 0.05 else 'warn' }}">{{ '%.3f' % (summary.calibration.ece or 0) }}</span></div>
+          <div class="kpi"><span>MCE</span><span>{{ '%.3f' % (summary.calibration.mce or 0) }}</span></div>
+          <div class="kpi"><span>Brier (Rel/Res/Unc)</span><span>{{ '%.3f' % (summary.calibration.brier_reliability or 0) }} / {{ '%.3f' % (summary.calibration.brier_resolution or 0) }} / {{ '%.3f' % (summary.calibration.brier_uncertainty or 0) }}</span></div>
+          <div class="kpi"><span>Brier Skill Score</span><span>{{ '%.3f' % (summary.calibration.brier_skill_score or 0) }}</span></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <h3>Risk Stratification Performance</h3>
+        {{ fig_risk_strat | safe }}
+        <p class="caption">Calibration performance across different risk groups. Good models maintain calibration across all risk levels.</p>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div><strong>Interpretation</strong></div>
+        <div>Model tends to {% set ci = summary.calibration.calibration_intercept %}{% if ci is not none and ci > 0.05 %}over{% elif ci is not none and ci < -0.05 %}under{% else %}accurately{% endif %} estimate risk. Slope {{ '%.2f' % (summary.calibration.calibration_slope or 1) }} indicates {% set cs = summary.calibration.calibration_slope %}{% if cs is not none and cs < 0.9 %}over-dispersion{% elif cs is not none and cs > 1.1 %}under-dispersion{% else %}good spread{% endif %}.</div>
+      </div>
+    </div>
+
+    <!-- Section 5: Operating Points -->
+    <div id="thresholds" class="report-section">
+      <h2 class="section-title">Where Should We Set the Threshold?</h2>
+      <p>Choosing a threshold involves trade-offs between sensitivity, specificity, and downstream workload.</p>
+      <div class="card">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <label for="th-slider"><strong>Threshold:</strong></label>
+          <input id="th-slider" type="range" min="0" max="1" step="0.01" value="{{ summary.threshold_analysis.sensitivity_threshold or 0.5 }}" oninput="updateThreshold(this.value)" style="flex:1;" aria-label="Threshold selector" role="slider" aria-valuemin="0" aria-valuemax="1" aria-valuenow="{{ '%.2f' % (summary.threshold_analysis.sensitivity_threshold or 0.5) }}" />
+          <span class="pill">Current: <span id="current-threshold">{{ '%.2f' % (summary.threshold_analysis.sensitivity_threshold or 0.5) }}</span></span>
+          <span id="th-live" class="sr-only" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="grid cols-2" style="margin-top:12px;">
+        <div class="card iframe-wrap">{{ fig_confusion | safe }}</div>
+        <div class="card iframe-wrap">{{ fig_clinical_decision_impact | safe }}</div>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div style="font-weight:600; margin-bottom:8px;">Key Thresholds</div>
+        <table class="metrics-table" style="width:100%; border-collapse:collapse;">
+          <thead><tr><th style="text-align:left;">Threshold</th><th>Sens</th><th>Spec</th><th>PPV</th><th>NPV</th><th>Lift</th><th>J</th></tr></thead>
+          <tbody>
+            {% for r in threshold_rows %}
+              <tr><td style="text-align:left;">{{ r.threshold_display }}</td><td>{{ r.sensitivity }}</td><td>{{ r.specificity }}</td><td>{{ r.ppv }}</td><td>{{ r.npv }}</td><td>{{ r.lift }}</td><td>{{ r.youden_j }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div><strong>Recommendations</strong></div>
+        <ul>
+          <li>Screening (maximize sensitivity): use SENS95</li>
+          <li>Balanced performance: use YOUDEN_OPT</li>
+          <li>Resource-limited: consider higher specificity (e.g., 0.6–0.8)</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Section 6: Clinical Utility -->
+    <div id="utility" class="report-section">
+      <h2 class="section-title">Clinical Utility Analysis</h2>
+      <div class="grid wide">
+        <div class="card iframe-wrap">{{ fig_dca | safe }}</div>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div><strong>Interpretation</strong></div>
+        <div>Shaded regions indicate thresholds where the model offers higher net benefit than treating all or none. Use NNS to estimate workload per true case.</div>
+      </div>
+      <div class="grid cols-2" style="margin-top:12px;">
+        <div class="card iframe-wrap">{{ fig_clinical_heatmap | safe }}</div>
+        <div class="card">
+          <div style="font-weight:600; margin-bottom:8px;">Implementation Checklist</div>
+          <ul>
+            <li>Threshold(s) selected and documented</li>
+            <li>Prospective calibration monitoring plan</li>
+            <li>Operational capacity assessment</li>
+            <li>Alert workflow defined</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 7: Technical Details (Collapsible) -->
+    <div id="technical" class="report-section">
+      <h2 class="section-title">Technical Details</h2>
+      <div class="card">
+        <details>
+          <summary>Open technical appendix</summary>
+          <div class="grid cols-2" style="margin-top:12px;">
+            <div class="card iframe-wrap">{{ fig_threshold_heatmap | safe }}</div>
+            <div class="card iframe-wrap">{{ fig_dashboard | safe }}</div>
+          </div>
+          <div class="card iframe-wrap" style="margin-top:12px;">{{ fig_confusion | safe }}</div>
+          <div style="margin-top:12px;">
+            <a href="threshold_table.csv" download>Download threshold_table.csv</a> ·
+            <a href="metrics_summary.json" download>Download metrics_summary.json</a> ·
+            <a href="calibration_deciles.csv" download>Download calibration_deciles.csv</a>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="footer">Generated by EvaKit</div>
+  </div>
+</body>
+</html>
+
+

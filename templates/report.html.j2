@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EvaKit Report - {{ summary.model_name }}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
+    h1, h2 { margin-top: 24px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 24px; }
+    .card { border: 1px solid #eee; border-radius: 8px; padding: 16px; }
+    pre { background: #f8f8f8; padding: 12px; overflow-x: auto; }
+    table.metrics-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    table.metrics-table th, table.metrics-table td { border: 1px solid #e3e3e3; padding: 6px 8px; text-align: right; }
+    table.metrics-table th:first-child, table.metrics-table td:first-child { text-align: left; }
+    table.metrics-table thead { background: #fafafa; }
+    .dashboard-container { margin: 20px 0; border: 1px solid #ddd; border-radius: 5px; padding: 10px; background: #f9f9f9; }
+    .caption { font-size: 0.9em; color: #666; text-align: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>EvaKit Report</h1>
+  {% if identity_card_html %}
+  <div>
+    {{ identity_card_html | safe }}
+  </div>
+  {% endif %}
+  {% if dashboard_iframe %}
+  <div class="card">
+    {{ dashboard_iframe | safe }}
+  </div>
+  {% endif %}
+  <div class="card">
+    <h2>Model Identity</h2>
+    <p><strong>Name:</strong> {{ summary.model_name }}</p>
+    <p><strong>Evaluated:</strong> {{ summary.evaluation_date }}</p>
+    <p><strong>Type:</strong> {{ summary.model_type }}</p>
+  </div>
+
+  <div class="card">
+    <h2>Data Summary</h2>
+    <p>N={{ summary.data_summary.n_samples }}, Events={{ summary.data_summary.n_events }}, Prevalence={{ '%.2f' % (summary.data_summary.prevalence * 100) }}%</p>
+  </div>
+
+  <div class="card">
+    <h2>Discrimination</h2>
+    <p>ROC AUC = {{ '%.3f' % summary.discrimination.roc_auc }}. PR AUC = {{ '%.3f' % summary.discrimination.pr_auc }} ({{ '%.1f' % summary.discrimination.pr_auc_vs_baseline }}× prevalence baseline). ROC includes a chance diagonal; PR includes a prevalence baseline.</p>
+    {% if figures.roc %}
+      <h3>ROC Curve</h3>
+      {{ figures.roc | safe }}
+    {% endif %}
+    {% if figures.pr %}
+      <h3>Precision-Recall Curve</h3>
+      {{ figures.pr | safe }}
+    {% endif %}
+    {% if figures.hist_scores %}
+      <h3>Score Distributions</h3>
+      {{ figures.hist_scores | safe }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Calibration</h2>
+    <p>Brier = {{ '%.4f' % summary.calibration.brier_score }} (baseline {{ '%.4f' % summary.calibration.brier_baseline }}). Intercept = {{ '%.3f' % summary.calibration.calibration_intercept }}, Slope = {{ '%.3f' % summary.calibration.calibration_slope }}.</p>
+    <p>
+      {% set ci = summary.calibration.calibration_intercept %}
+      {% set cs = summary.calibration.calibration_slope %}
+      {% if ci is not none and cs is not none %}
+        {% if (ci | abs) < 0.05 %}Bias: no systematic bias{% elif ci > 0.05 %}Bias: over-prediction{% else %}Bias: under-prediction{% endif %};
+        {% if cs >= 0.9 and cs <= 1.1 %}Spread: well-calibrated{% elif cs < 0.9 %}Spread: predictions too extreme{% else %}Spread: predictions too conservative{% endif %}.
+      {% endif %}
+    </p>
+    {% if figures.reliability %}
+      <h3>Reliability Plot</h3>
+      {{ figures.reliability | safe }}
+    {% endif %}
+  </div>
+
+  {% if summary.calibration.ece is not none or summary.calibration.mce is not none or summary.calibration.brier_reliability is not none %}
+  <div class="card">
+    <h2>Calibration Details</h2>
+    <table class="metrics-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if summary.calibration.brier_skill_score is not none %}
+        <tr><td>Brier Skill Score</td><td>{{ '%.3f' % summary.calibration.brier_skill_score }}</td><td>Improvement vs baseline (higher is better)</td></tr>
+        {% endif %}
+        {% if summary.calibration.ece is not none %}
+        <tr><td>ECE</td><td>{{ '%.3f' % summary.calibration.ece }}</td><td>Average calibration error across bins</td></tr>
+        {% endif %}
+        {% if summary.calibration.mce is not none %}
+        <tr><td>MCE</td><td>{{ '%.3f' % summary.calibration.mce }}</td><td>Worst-bin calibration error</td></tr>
+        {% endif %}
+        {% if summary.calibration.brier_reliability is not none %}
+        <tr><td>Brier Reliability</td><td>{{ '%.3f' % summary.calibration.brier_reliability }}</td><td>Calibration error component</td></tr>
+        {% endif %}
+        {% if summary.calibration.brier_resolution is not none %}
+        <tr><td>Brier Resolution</td><td>{{ '%.3f' % summary.calibration.brier_resolution }}</td><td>Separation of risks (higher is better)</td></tr>
+        {% endif %}
+        {% if summary.calibration.brier_uncertainty is not none %}
+        <tr><td>Brier Uncertainty</td><td>{{ '%.3f' % summary.calibration.brier_uncertainty }}</td><td>Outcome variability baseline</td></tr>
+        {% endif %}
+        {% if summary.calibration.ici is not none %}
+        <tr><td>ICI</td><td>{{ '%.3f' % summary.calibration.ici }}</td><td>Mean absolute calibration error</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Decision Curve Analysis</h2>
+    {% if figures.decision_curve %}
+      {{ figures.decision_curve | safe }}
+    {% endif %}
+    <p>Net benefit compares true positives to false positives at each threshold: NB = (TP/N) − (FP/N) × (threshold / (1 − threshold)). The "Treat All" and "Treat None" curves provide clinical baselines.</p>
+  </div>
+
+  {% if metrics_evo_iframe %}
+  <div class="card">
+    <h2>Metrics Evolution Across Thresholds</h2>
+    <p>Trends of sensitivity, specificity, PPV, NPV, and F1 across thresholds (0–1). Markers indicate selected operating points.</p>
+    {{ metrics_evo_iframe | safe }}
+  </div>
+  {% endif %}
+
+  {% if risk_strat_iframe %}
+  <div class="card">
+    <h2>Risk-Stratified Calibration</h2>
+    <p>Calibration summary by predicted risk groups: Low (<20%), Medium (20–40%), High (>40%).</p>
+    {{ risk_strat_iframe | safe }}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Confusion Matrix</h2>
+    {% if figures.confusion_matrix %}
+      {{ figures.confusion_matrix | safe }}
+    {% else %}
+      <p>Confusion matrix figure not available.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Threshold Analysis</h2>
+    {% if selected_threshold_rows and selected_threshold_rows|length > 0 %}
+      <table class="metrics-table">
+        <thead>
+          <tr>
+            <th>Threshold</th>
+            <th>TP</th><th>FP</th><th>FN</th><th>TN</th>
+            <th>Sensitivity</th><th>Specificity</th>
+            <th>FPR</th><th>FNR</th>
+            <th>PPV</th><th>NPV</th><th>Lift</th><th>Youden J</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in selected_threshold_rows %}
+            <tr>
+              <td>{{ r.threshold_display }}</td>
+              <td>{{ r.tp }}</td><td>{{ r.fp }}</td><td>{{ r.fn }}</td><td>{{ r.tn }}</td>
+              <td>{{ r.sensitivity }}</td><td>{{ r.specificity }}</td>
+              <td>{{ r.fpr }}</td><td>{{ r.fnr }}</td>
+              <td>{{ r.ppv }}</td><td>{{ r.npv }}</td><td>{{ r.lift }}</td><td>{{ r.youden_j }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No selected thresholds available.</p>
+    {% endif %}
+  </div>
+  {% if clinical_html %}
+  <div class="card">
+    {{ clinical_html | safe }}
+  </div>
+  {% endif %}
+
+  {% if clinical_impact_iframe %}
+  <div class="card">
+    <h2>Clinical Decision Impact</h2>
+    <p>Stacked outcomes per 1000 patients across thresholds. Use this to understand workload and missed cases as threshold changes.</p>
+    {{ clinical_impact_iframe | safe }}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Threshold Analysis</h2>
+    <p>
+      The heatmap below summarizes metric values at selected operating thresholds
+      (0.2, 0.4, 0.6, 0.8, and optimal points: LIFT_OPT, F1_OPT, YOUDEN_OPT, SENS95).
+      Stars mark the threshold maximizing each metric.
+    </p>
+    {% if threshold_heatmap_iframe %}
+      {{ threshold_heatmap_iframe | safe }}
+    {% else %}
+      <p>Threshold heatmap not available.</p>
+    {% endif %}
+    {% if clinical_heatmap_iframe %}
+      <h3>Clinical Impact by Threshold</h3>
+      <p>Lower values are better (greener). Values are shown per 1000 patients for FP/FN, and NNS is patients screened per true case found.</p>
+      {{ clinical_heatmap_iframe | safe }}
+    {% endif %}
+  </div>
+</body>
+</html>

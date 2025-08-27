@@ -1,0 +1,329 @@
+"""Core metrics calculations for model evaluation."""
+
+import logging
+from typing import Dict, List, Optional, Tuple, Union
+
+import numpy as np
+import pandas as pd
+
+# Local config import (updated from previous ds_core path)
+from config import PredictionType, ThresholdMetrics
+
+logger = logging.getLogger(__name__)
+
+
+class MetricsCalculator:
+    """Calculates evaluation metrics at various thresholds."""
+    
+    def calculate_threshold_metrics(
+        self,
+        y_true: np.ndarray,
+        y_pred: np.ndarray,
+        threshold: float,
+        prediction_type: PredictionType,
+    ) -> ThresholdMetrics:
+        """Calculate metrics at a specific threshold.
+        
+        Args:
+            y_true: True binary labels
+            y_pred: Predicted probabilities or binary predictions
+            threshold: Decision threshold
+            prediction_type: Type of predictions
+            
+        Returns:
+            ThresholdMetrics object
+        """
+        # For binary predictions, ignore threshold
+        if prediction_type == PredictionType.BINARY:
+            y_pred_binary = y_pred.astype(int)
+        else:
+            y_pred_binary = (y_pred >= threshold).astype(int)
+        
+        # Calculate confusion matrix
+        tp = int(np.sum((y_true == 1) & (y_pred_binary == 1)))
+        tn = int(np.sum((y_true == 0) & (y_pred_binary == 0)))
+        fp = int(np.sum((y_true == 0) & (y_pred_binary == 1)))
+        fn = int(np.sum((y_true == 1) & (y_pred_binary == 0)))
+        
+        # Calculate metrics
+        sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+        fpr = 1 - specificity
+        fnr = 1 - sensitivity
+        ppv = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        npv = tn / (tn + fn) if (tn + fn) > 0 else 0.0
+        
+        # Calculate lift
+        prevalence = (tp + fn) / (tp + tn + fp + fn) if (tp + tn + fp + fn) > 0 else 0.0
+        lift = ppv / prevalence if prevalence > 0 else 0.0
+        
+        # Youden's J statistic
+        youden_j = sensitivity + specificity - 1
+        
+        return ThresholdMetrics(
+            threshold=threshold,
+            tp=tp,
+            fp=fp,
+            fn=fn,
+            tn=tn,
+            sensitivity=sensitivity,
+            specificity=specificity,
+            fpr=fpr,
+            fnr=fnr,
+            ppv=ppv,
+            npv=npv,
+            lift=lift,
+            youden_j=youden_j,
+        )
+    
+    def calculate_metrics_at_thresholds(
+        self,
+        y_true: np.ndarray,
+        y_pred: np.ndarray,
+        thresholds: List[float],
+        prediction_type: PredictionType,
+    ) -> List[ThresholdMetrics]:
+        """Calculate metrics at multiple thresholds.
+        
+        Args:
+            y_true: True binary labels
+            y_pred: Predicted probabilities
+            thresholds: List of decision thresholds
+            prediction_type: Type of predictions
+            
+        Returns:
+            List of ThresholdMetrics objects
+        """
+        metrics_list = []
+        
+        for threshold in thresholds:
+            metrics = self.calculate_threshold_metrics(
+                y_true, y_pred, threshold, prediction_type
+            )
+            metrics_list.append(metrics)
+        
+        return metrics_list
+    
+    def find_threshold_for_sensitivity(
+        self,
+        y_true: np.ndarray,
+        y_pred: np.ndarray,
+        target_sensitivity: float,
+        prediction_type: PredictionType,
+        search_resolution: float = 0.001,
+    ) -> Tuple[Optional[float], Optional[ThresholdMetrics]]:
+        """Find threshold that achieves target sensitivity.
+        
+        Args:
+            y_true: True binary labels
+            y_pred: Predicted probabilities
+            target_sensitivity: Target sensitivity (e.g., 0.95)
+            prediction_type: Type of predictions
+            search_resolution: Resolution for threshold search
+            
+        Returns:
+            Tuple of (threshold, metrics) or (None, None) if target not achievable
+        """
+        if prediction_type == PredictionType.BINARY:
+            # For binary predictions, we can't adjust threshold
+            metrics = self.calculate_threshold_metrics(
+                y_true, y_pred, 0.5, prediction_type
+            )
+            if metrics.sensitivity >= target_sensitivity:
+                return 0.5, metrics
+            else:
+                logger.warning(
+                    f"Cannot achieve sensitivity {target_sensitivity:.2%} with binary predictions. "
+                    f"Current sensitivity: {metrics.sensitivity:.2%}"
+                )
+                return None, None
+        
+        # Search for threshold from low to high
+        search_thresholds = np.arange(0, 1 + search_resolution, search_resolution)
+        
+        best_threshold = None
+        best_metrics = None
+        best_youden = -float('inf')
+        
+        for threshold in search_thresholds:
+            metrics = self.calculate_threshold_metrics(
+                y_true, y_pred, threshold, prediction_type
+            )
+            
+            if metrics.sensitivity >= target_sensitivity:
+                # Among thresholds meeting sensitivity target, choose one with best Youden's J
+                if metrics.youden_j > best_youden:
+                    best_threshold = threshold
+                    best_metrics = metrics
+                    best_youden = metrics.youden_j
+        
+        if best_threshold is not None:
+            logger.info(
+                f"Found threshold {best_threshold:.3f} achieving sensitivity "
+                f"{best_metrics.sensitivity:.2%} (target: {target_sensitivity:.2%})"
+            )
+        else:
+            # Find the best sensitivity we can achieve
+            max_sens_metrics = max(
+                [self.calculate_threshold_metrics(y_true, y_pred, t, prediction_type) 
+                 for t in [0.0, 0.001, 0.01]],
+                key=lambda x: x.sensitivity
+            )
+            logger.warning(
+                f"Cannot achieve sensitivity {target_sensitivity:.2%}. "
+                f"Maximum achievable: {max_sens_metrics.sensitivity:.2%}"
+            )
+        
+        return best_threshold, best_metrics
+    
+    def calculate_decision_curve(
+        self,
+        y_true: np.ndarray,
+        y_pred: np.ndarray,
+        thresholds: np.ndarray,
+        prediction_type: PredictionType,
+    ) -> Dict[str, np.ndarray]:
+        """Calculate decision curve (net benefit) across thresholds.
+        
+        Net Benefit = (TP/N) - (FP/N) * (threshold / (1 - threshold))
+        
+        Args:
+            y_true: True binary labels
+            y_pred: Predicted probabilities
+            thresholds: Array of probability thresholds
+            prediction_type: Type of predictions
+            
+        Returns:
+            Dictionary with threshold and net_benefit arrays
+        """
+        n = len(y_true)
+        prevalence = np.mean(y_true)
+        
+        net_benefit_model = []
+        net_benefit_all = []
+        net_benefit_none = []
+        
+        for threshold in thresholds:
+            # Skip extreme thresholds to avoid division issues
+            if threshold <= 0 or threshold >= 1:
+                net_benefit_model.append(np.nan)
+                net_benefit_all.append(np.nan)
+                net_benefit_none.append(0)
+                continue
+            
+            # Calculate metrics for model
+            metrics = self.calculate_threshold_metrics(
+                y_true, y_pred, threshold, prediction_type
+            )
+            
+            # Net benefit formula
+            tp_rate = metrics.tp / n
+            fp_rate = metrics.fp / n
+            
+            odds = threshold / (1 - threshold)
+            nb_model = tp_rate - fp_rate * odds
+            
+            # Treat all: everyone is positive
+            nb_all = prevalence - (1 - prevalence) * odds
+            
+            # Treat none: everyone is negative
+            nb_none = 0.0
+            
+            net_benefit_model.append(nb_model)
+            net_benefit_all.append(nb_all)
+            net_benefit_none.append(nb_none)
+        
+        return {
+            "thresholds": thresholds,
+            "net_benefit_model": np.array(net_benefit_model),
+            "net_benefit_all": np.array(net_benefit_all),
+            "net_benefit_none": np.array(net_benefit_none),
+        }
+
+
+class ClinicalMetricsCalculator:
+    """Calculate clinically interpretable metrics."""
+    
+    def calculate_clinical_metrics(
+        self,
+        threshold_metrics: ThresholdMetrics,
+        prevalence: float,
+        population_size: int = 1000
+    ) -> Dict[str, float]:
+        """
+        Calculate clinical impact metrics for a given threshold.
+        
+        Args:
+            threshold_metrics: Metrics at a specific threshold
+            prevalence: Disease prevalence in population
+            population_size: Reference population size (default 1000)
+            
+        Returns:
+            Dictionary with clinical metrics:
+            - nns: Number Needed to Screen (1/PPV)
+            - false_positives_per_1000: FP per population_size
+            - false_negatives_per_1000: FN per population_size
+            - true_positives_per_1000: TP per population_size
+            - true_negatives_per_1000: TN per population_size
+            - patients_to_test_for_one_case: alias of NNS
+        """
+        # Calculate NNS (Number Needed to Screen)
+        nns = 1.0 / threshold_metrics.ppv if threshold_metrics.ppv > 0 else float('inf')
+        
+        # Calculate rates per population_size
+        expected_positives = prevalence * population_size
+        expected_negatives = (1 - prevalence) * population_size
+        
+        false_positives_per_N = threshold_metrics.fpr * expected_negatives
+        false_negatives_per_N = threshold_metrics.fnr * expected_positives
+        true_positives_per_N = threshold_metrics.sensitivity * expected_positives
+        true_negatives_per_N = threshold_metrics.specificity * expected_negatives
+        
+        return {
+            "nns": round(nns, 1) if np.isfinite(nns) else float('inf'),
+            "false_positives_per_1000": round(false_positives_per_N, 0),
+            "false_negatives_per_1000": round(false_negatives_per_N, 0),
+            "true_positives_per_1000": round(true_positives_per_N, 0),
+            "true_negatives_per_1000": round(true_negatives_per_N, 0),
+            "patients_to_test_for_one_case": round(nns, 0) if np.isfinite(nns) else float('inf'),
+        }
+    
+    def calculate_clinical_metrics_at_thresholds(
+        self,
+        threshold_metrics_list: List[ThresholdMetrics],
+        prevalence: float,
+        key_thresholds: List[Union[str, float]]
+    ) -> Dict[str, Dict[str, float]]:
+        """
+        Calculate clinical metrics at key thresholds.
+        
+        Returns dict keyed by threshold label with clinical metrics.
+        Accepts special labels (e.g., 'YOUDEN_OPT','SENS95','F1_OPT','LIFT_OPT')
+        and numeric thresholds (e.g., 0.2, 0.4, 0.6, 0.8).
+        """
+        # Normalize key thresholds for flexible matching
+        label_set = {str(k) for k in key_thresholds if isinstance(k, str)}
+        numeric_set = {float(k) for k in key_thresholds if not isinstance(k, str)}
+        
+        results: Dict[str, Dict[str, float]] = {}
+        for m in threshold_metrics_list:
+            t = m.threshold
+            match = False
+            label = None
+            if isinstance(t, str):
+                if t in label_set:
+                    match = True
+                    label = t
+            else:
+                try:
+                    val = float(t)
+                    if val in numeric_set:
+                        match = True
+                        label = f"{val:.3f}"
+                except Exception:
+                    pass
+            if match:
+                clinical = self.calculate_clinical_metrics(m, prevalence)
+                key = f"threshold_{label}"
+                results[key] = clinical
+        return results

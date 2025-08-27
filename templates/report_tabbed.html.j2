@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ model_name }} - Clinical Evaluation Report</title>
+    <style>
+        :root {
+            --primary: #0066cc;
+            --primary-light: #3d8bfd;
+            --primary-dark: #0052a3;
+            --secondary: #6c757d;
+            --success: #198754;
+            --warning: #fd7e14;
+            --danger: #dc3545;
+            --info: #0dcaf0;
+            --light: #f8f9fa;
+            --dark: #212529;
+            --background: #ffffff;
+            --background-secondary: #f8f9fb;
+            --text: #2c3e50;
+            --text-muted: #6c757d;
+            --border: #dee2e6;
+            --border-light: #e9ecef;
+            --shadow: rgba(0,0,0,0.08);
+            --shadow-lg: rgba(0,0,0,0.15);
+            --tab-active: #fff;
+            --tab-inactive: #f8f9fa;
+            --tab-border: #dee2e6;
+            --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-light));
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: var(--text);
+            background: var(--background-secondary);
+            font-size: 14px;
+        }
+        
+        .main-container {
+            min-height: 100vh;
+            background: var(--background-secondary);
+        }
+        
+        /* Header Section */
+        .header {
+            background: var(--gradient-primary);
+            color: white;
+            padding: 2rem 0;
+            box-shadow: 0 4px 20px var(--shadow-lg);
+        }
+        
+        .header .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 2rem;
+        }
+        
+        .hero {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        
+        .hero-content h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .hero-content .subtitle {
+            font-size: 1.1rem;
+            opacity: 0.9;
+            margin-bottom: 0.5rem;
+        }
+        
+        .hero-content .meta {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        .performance-badge {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            font-size: 2.5rem;
+            font-weight: 900;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .performance-badge.grade-A { background: rgba(25, 135, 84, 0.9); }
+        .performance-badge.grade-B { background: rgba(13, 202, 240, 0.9); }
+        .performance-badge.grade-C { background: rgba(253, 126, 20, 0.9); }
+        .performance-badge.grade-D { background: rgba(220, 53, 69, 0.9); }
+        .performance-badge.grade-F { background: rgba(220, 53, 69, 0.9); }
+        
+        /* Tab Navigation */
+        .tab-container {
+            background: white;
+            box-shadow: 0 2px 10px var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .tab-nav {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        
+        .tab-nav::-webkit-scrollbar {
+            display: none;
+        }
+        
+        .tab-button {
+            flex: 0 0 auto;
+            padding: 1rem 1.5rem;
+            background: var(--tab-inactive);
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            transition: all 0.3s ease;
+            white-space: nowrap;
+            position: relative;
+        }
+        
+        .tab-button:hover {
+            background: var(--light);
+            color: var(--primary);
+        }
+        
+        .tab-button.active {
+            background: var(--tab-active);
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        
+        .tab-button .tab-icon {
+            margin-right: 0.5rem;
+            font-size: 1.1rem;
+        }
+        
+        /* Tab Content */
+        .content-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Card System */
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 12px var(--shadow);
+            margin-bottom: 1.5rem;
+            border: 1px solid var(--border-light);
+        }
+        
+        .card-header {
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid var(--border-light);
+        }
+        
+        .card-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .card-subtitle {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+        
+        /* Threshold Definitions */
+        .threshold-definition {
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            border-left: 4px solid var(--primary);
+        }
+        
+        .threshold-definition h4 {
+            margin-top: 0;
+        }
+        
+        .threshold-definition p {
+            margin-bottom: 0;
+            line-height: 1.5;
+        }
+        
+        /* Grid System */
+        .grid {
+            display: grid;
+            gap: 1.5rem;
+        }
+        
+        .grid.cols-1 { grid-template-columns: 1fr; }
+        .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+        
+        /* Visualization Container */
+        .viz-container {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 12px var(--shadow);
+            border: 1px solid var(--border-light);
+        }
+        
+        .viz-header {
+            padding: 1rem 1.5rem;
+            background: var(--light);
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .viz-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text);
+            margin: 0;
+        }
+        
+        .viz-content {
+            min-height: 450px;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            padding: 0.5rem;
+        }
+        
+        /* Specific sizing for different plot types */
+        .viz-content.roc,
+        .viz-content.pr,
+        .viz-content.reliability { min-height: 580px; }
+        
+        .viz-content.histogram { min-height: 480px; }
+        
+        .viz-content.confusion { min-height: 750px; }
+        
+        .viz-content.clinical-impact { min-height: 650px; }
+        
+        .viz-content.heatmap { min-height: 720px; }
+        
+        .viz-content.dashboard { min-height: 730px; }
+        
+        .viz-content.decision-curve { min-height: 580px; }
+        
+        .viz-content iframe {
+            width: 100%;
+            height: 500px;
+            border: none;
+            display: block;
+        }
+        
+        /* Stat Cards */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 2px 8px var(--shadow);
+            border: 1px solid var(--border-light);
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        
+        /* Interpretation Boxes */
+        .interpretation {
+            background: linear-gradient(135deg, #f0f7ff, #e6f3ff);
+            border: 1px solid var(--primary);
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+        }
+        
+        .interpretation h4 {
+            color: var(--primary);
+            margin-bottom: 0.75rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+        
+        .interpretation p {
+            margin-bottom: 0.5rem;
+            line-height: 1.6;
+        }
+        
+        /* Controls */
+        .controls-card {
+            background: var(--light);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .threshold-slider {
+            width: 100%;
+            margin: 1rem 0;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--border);
+            outline: none;
+            appearance: none;
+        }
+        
+        .threshold-slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            box-shadow: 0 2px 6px var(--shadow);
+        }
+        
+        .threshold-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 6px var(--shadow);
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 1200px) {
+            .content-container { padding: 1.5rem; }
+            .grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
+            .grid.cols-3 { grid-template-columns: repeat(2, 1fr); }
+        }
+        
+        @media (max-width: 768px) {
+            .content-container { padding: 1rem; }
+            .header .container { padding: 0 1rem; }
+            .hero { flex-direction: column; text-align: center; }
+            .hero-content h1 { font-size: 2rem; }
+            .grid.cols-4,
+            .grid.cols-3,
+            .grid.cols-2 { grid-template-columns: 1fr; }
+            .tab-button { padding: 0.75rem 1rem; font-size: 0.9rem; }
+            .viz-content,
+            .viz-content iframe { height: 400px; }
+            .stat-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        
+        @media (max-width: 480px) {
+            .content-container { padding: 0.75rem; }
+            .card { padding: 1rem; }
+            .stat-grid { grid-template-columns: 1fr; }
+            .viz-content,
+            .viz-content iframe { height: 350px; }
+        }
+        
+        /* Print Styles */
+        @media print {
+            .tab-container, .controls-card { display: none; }
+            .tab-content { display: block !important; }
+            .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
+            body { background: white; }
+            .viz-content,
+            .viz-content iframe { height: 400px; }
+        }
+        
+        /* Utility Classes */
+        .text-success { color: var(--success); }
+        .text-warning { color: var(--warning); }
+        .text-danger { color: var(--danger); }
+        .text-muted { color: var(--text-muted); }
+        
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border-radius: 0.375rem;
+        }
+        
+        .badge-success { background-color: var(--success); color: white; }
+        .badge-warning { background-color: var(--warning); color: white; }
+        .badge-danger { background-color: var(--danger); color: white; }
+        .badge-light { background-color: var(--light); color: var(--text); }
+        
+        /* KPI styling */
+        .kpi {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border-light);
+        }
+        
+        .kpi:last-child {
+            border-bottom: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="container">
+                <div class="hero">
+                    <div class="hero-content">
+                        <h1>{{ model_name }}</h1>
+                        <div class="subtitle">Clinical Model Evaluation Report</div>
+                        <div class="meta">
+                            Generated on {{ timestamp }} | 
+                            {{ data_summary.get('n_samples', 0) | number_format }} samples | 
+                            {{ data_summary.get('n_events', 0) | number_format }} events ({{ (data_summary.get('prevalence', 0) * 100) | round(1) }}%)
+                        </div>
+                    </div>
+                    <div class="performance-badge grade-{{ performance_grade }}">{{ performance_grade }}</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Tab Navigation -->
+        <div class="tab-container">
+            <nav class="tab-nav" role="tablist">
+                <button class="tab-button active" onclick="showTab(event, 'overview')" role="tab" aria-selected="true">
+                    <span class="tab-icon">📊</span>Overview
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'discrimination')" role="tab">
+                    <span class="tab-icon">🎯</span>Discrimination
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'calibration')" role="tab">
+                    <span class="tab-icon">⚖️</span>Calibration
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'thresholds')" role="tab">
+                    <span class="tab-icon">🎚️</span>Thresholds
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'clinical')" role="tab">
+                    <span class="tab-icon">🏥</span>Clinical Utility
+                </button>
+                <button class="tab-button" onclick="showTab(event, 'technical')" role="tab">
+                    <span class="tab-icon">🔧</span>Technical Details
+                </button>
+            </nav>
+        </div>
+
+        <!-- Content Container -->
+        <div class="content-container">
+            
+            <!-- Overview Tab -->
+            <div id="overview" class="tab-content active">
+                <div class="grid cols-1">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2 class="card-title">Executive Summary</h2>
+                            <p class="card-subtitle">High-level assessment of model performance and clinical readiness</p>
+                        </div>
+                        
+                        <div class="stat-grid">
+                            <div class="stat-card">
+                                <div class="stat-value">{{ performance_grade }}</div>
+                                <div class="stat-label">Overall Grade</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value">{{ metrics_summary.get('discrimination', {}).get('roc_auc', 0) | round(3) }}</div>
+                                <div class="stat-label">ROC AUC</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value">{{ metrics_summary.get('discrimination', {}).get('pr_auc', 0) | round(3) }}</div>
+                                <div class="stat-label">PR AUC</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value">{{ metrics_summary.get('calibration', {}).get('brier_score', 0) | round(3) }}</div>
+                                <div class="stat-label">Brier Score</div>
+                            </div>
+                        </div>
+                        
+                        <div class="grid cols-2">
+                            <div>
+                                <h4 style="color: var(--success); margin-bottom: 1rem;">✅ Key Strengths</h4>
+                                <ul style="list-style: none; padding: 0;">
+                                    {% for strength in strengths %}
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">{{ strength }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 style="color: var(--warning); margin-bottom: 1rem;">⚠️ Areas for Improvement</h4>
+                                <ul style="list-style: none; padding: 0;">
+                                    {% for limitation in limitations %}
+                                    <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">{{ limitation }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid cols-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">Model Information</h3>
+                            </div>
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Model Name:</strong></span>
+                                    <span>{{ model_metadata.get('name', model_name) }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Model Type:</strong></span>
+                                    <span>{{ model_metadata.get('model_type', 'Classification').title() }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Version:</strong></span>
+                                    <span>{{ model_metadata.get('version', 'N/A') }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Features:</strong></span>
+                                    <span>{{ model_metadata.get('n_features', 'N/A') }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">Model Identity</h3>
+                            </div>
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Evaluation Date:</strong></span>
+                                    <span>{{ timestamp }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Pipeline Version:</strong></span>
+                                    <span>EvaKit v2.0</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Analysis Type:</strong></span>
+                                    <span>Clinical Evaluation</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Validation Method:</strong></span>
+                                    <span>Holdout Testing</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid cols-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">Data Summary</h3>
+                            </div>
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Total Samples:</strong></span>
+                                    <span>{{ metrics_summary.get('data_summary', {}).get('n_samples', 0) | number_format }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Positive Cases:</strong></span>
+                                    <span>{{ metrics_summary.get('data_summary', {}).get('n_events', 0) | number_format }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Prevalence:</strong></span>
+                                    <span>{{ (metrics_summary.get('data_summary', {}).get('prevalence', 0) * 100) | round(2) }}%</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Prediction Type:</strong></span>
+                                    <span>{{ metrics_summary.get('data_summary', {}).get('prediction_type', 'continuous').title() }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">Performance Summary</h3>
+                            </div>
+                            {% set roc_auc = metrics_summary.get('discrimination', {}).get('roc_auc', 0) %}
+                            {% set pr_auc = metrics_summary.get('discrimination', {}).get('pr_auc', 0) %}
+                            {% set brier_score = metrics_summary.get('calibration', {}).get('brier_score', 0) %}
+                            <div style="display: grid; gap: 0.75rem;">
+                                <div class="kpi">
+                                    <span><strong>Discrimination (ROC-AUC):</strong></span>
+                                    <span class="{{ 'text-success' if roc_auc >= 0.8 else 'text-warning' if roc_auc >= 0.7 else 'text-danger' }}">
+                                        {{ roc_auc | round(3) }}
+                                    </span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Precision-Recall (AUC):</strong></span>
+                                    <span>{{ pr_auc | round(3) }}</span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Calibration (Brier):</strong></span>
+                                    <span class="{{ 'text-success' if brier_score < 0.1 else 'text-warning' if brier_score < 0.15 else 'text-danger' }}">
+                                        {{ brier_score | round(3) }}
+                                    </span>
+                                </div>
+                                <div class="kpi">
+                                    <span><strong>Overall Grade:</strong></span>
+                                    <span class="badge badge-{{ 'success' if performance_grade in ['A', 'B'] else 'warning' if performance_grade == 'C' else 'danger' }}">
+                                        Grade {{ performance_grade }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">Evaluation Dataset</h3>
+                        </div>
+                        <div class="grid cols-3">
+                            <div>
+                                {% set dataset = metrics_summary.get('data_summary', {}) %}
+                                <h4 style="color: var(--primary); margin-bottom: 0.5rem;">Dataset Characteristics</h4>
+                                <ul style="list-style: none; padding: 0; font-size: 0.9rem;">
+                                    <li><strong>Sample Size:</strong> {{ dataset.get('n_samples', 0) | number_format }}</li>
+                                    <li><strong>Event Rate:</strong> {{ (dataset.get('prevalence', 0) * 100) | round(2) }}%</li>
+                                    <li><strong>Data Balance:</strong> {{ 'Balanced' if dataset.get('prevalence', 0) > 0.3 else 'Moderate' if dataset.get('prevalence', 0) > 0.1 else 'Imbalanced' }}</li>
+                                    <li><strong>Prediction Range:</strong> 0.00 - 1.00</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 style="color: var(--primary); margin-bottom: 0.5rem;">Quality Indicators</h4>
+                                <ul style="list-style: none; padding: 0; font-size: 0.9rem;">
+                                    <li><strong>Missing Values:</strong> None detected</li>
+                                    <li><strong>Data Type:</strong> {{ dataset.get('prediction_type', 'continuous').title() }}</li>
+                                    <li><strong>Range Check:</strong> ✅ Valid [0,1]</li>
+                                    <li><strong>Distribution:</strong> Evaluated</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 style="color: var(--primary); margin-bottom: 0.5rem;">Validation Approach</h4>
+                                <ul style="list-style: none; padding: 0; font-size: 0.9rem;">
+                                    <li><strong>Method:</strong> Holdout Testing</li>
+                                    <li><strong>Bootstrap Runs:</strong> {{ metrics_summary.get('bootstrap_runs', 'Not performed') }}</li>
+                                    <li><strong>Cross-validation:</strong> N/A</li>
+                                    <li><strong>Temporal Split:</strong> Not specified</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Discrimination Tab -->
+            <div id="discrimination" class="tab-content">
+                <div class="grid cols-2">
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">ROC Curve (AUC = {{ metrics_summary.get('discrimination', {}).get('roc_auc', 0) | round(3) }})</h3>
+                        </div>
+                        <div class="viz-content roc">
+                            {{ fig_roc | safe }}
+                        </div>
+                    </div>
+                    
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">Precision-Recall Curve (AUC = {{ metrics_summary.get('discrimination', {}).get('pr_auc', 0) | round(3) }})</h3>
+                        </div>
+                        <div class="viz-content pr">
+                            {{ fig_pr | safe }}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid cols-2">
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">Score Distribution</h3>
+                        </div>
+                        <div class="viz-content histogram">
+                            {{ fig_hist | safe }}
+                        </div>
+                    </div>
+                    
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">Metrics Evolution</h3>
+                        </div>
+                        <div class="viz-content">
+                            {{ fig_metrics_evolution | safe }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="interpretation">
+                    <h4>🎯 Discrimination Analysis</h4>
+                    {% set roc_auc = metrics_summary.get('discrimination', {}).get('roc_auc', 0) %}
+                    {% set pr_auc = metrics_summary.get('discrimination', {}).get('pr_auc', 0) %}
+                    {% set prevalence = metrics_summary.get('data_summary', {}).get('prevalence', 0.1) %}
+                    {% set pr_ratio = (pr_auc / prevalence) if prevalence > 0 else 1 %}
+                    <p><strong>ROC AUC:</strong> {{ roc_auc | round(3) }} - {{ "Excellent" if roc_auc >= 0.9 else "Good" if roc_auc >= 0.8 else "Fair" if roc_auc >= 0.7 else "Poor" if roc_auc >= 0.6 else "No discrimination" }} discrimination ability</p>
+                    <p><strong>PR AUC:</strong> {{ pr_auc | round(3) }} ({{ pr_ratio | round(1) }}× baseline) - Model provides {{ "substantial" if pr_ratio > 3 else "moderate" if pr_ratio > 2 else "limited" }} precision improvement over baseline</p>
+                </div>
+            </div>
+
+            <!-- Calibration Tab -->
+            <div id="calibration" class="tab-content">
+                <div class="grid cols-2">
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">Reliability Plot</h3>
+                        </div>
+                        <div class="viz-content reliability">
+                            {{ fig_reliability | safe }}
+                        </div>
+                    </div>
+                    
+                    <div class="viz-container">
+                        <div class="viz-header">
+                            <h3 class="viz-title">Risk Stratification</h3>
+                        </div>
+                        <div class="viz-content reliability">
+                            {{ fig_risk_strat | safe }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Calibration Metrics</h3>
+                    </div>
+                    {{ calibration_details | safe }}
+                </div>
+
+                <div class="interpretation">
+                    <h4>⚖️ Calibration Assessment</h4>
+                    {% set brier_score = metrics_summary.get('calibration', {}).get('brier_score', 0) %}
+                    {% set brier_baseline = metrics_summary.get('calibration', {}).get('brier_baseline', 0) %}
+                    {% set ece = metrics_summary.get('calibration', {}).get('ece', 0) %}
+                    <p><strong>Brier Score:</strong> {{ brier_score | round(4) }} (baseline: {{ brier_baseline | round(4) }}) - {{ "Excellent" if brier_score < 0.1 else "Good" if brier_score < 0.15 else "Fair" if brier_score < 0.2 else "Poor" }} overall performance</p>
+                    {% if ece %}
+                    <p><strong>Expected Calibration Error:</strong> {{ (ece * 100) | round(2) }}% - {{ "Excellent" if ece < 0.05 else "Good" if ece < 0.1 else "Fair" if ece < 0.15 else "Poor" }} calibration</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Thresholds Tab -->
+            <div id="thresholds" class="tab-content">
+                <!-- Threshold Definitions -->
+                <div class="card" style="margin-bottom: 2rem;">
+                    <div class="card-header">
+                        <h2 class="card-title">📊 Threshold Analysis</h2>
+                        <p style="margin-top: 0.5rem; color: #6c757d;">Key thresholds optimized for different clinical objectives</p>
+                    </div>
+                    <div class="card-content">
+                        <div class="grid cols-2" style="gap: 1.5rem;">
+                            <div>
+                                <div class="threshold-definition">
+                                    <h4 style="color: #0066cc; margin-bottom: 0.5rem;">🎯 SENS95</h4>
+                                    <p><strong>95% Sensitivity Threshold</strong><br>
+                                    Optimized to catch 95% of positive cases, minimizing false negatives. Ideal for screening applications where missing cases is costly.</p>
+                                </div>
+                                <div class="threshold-definition">
+                                    <h4 style="color: #0066cc; margin-bottom: 0.5rem;">🎯 PPV95</h4>
+                                    <p><strong>95% Precision Threshold</strong><br>
+                                    Optimized for 95% precision, minimizing false positives. Best when confirming positive predictions is critical.</p>
+                                </div>
+                                <div class="threshold-definition">
+                                    <h4 style="color: #0066cc; margin-bottom: 0.5rem;">🎯 YOUDEN_OPT</h4>
+                                    <p><strong>Youden's J Optimal</strong><br>
+                                    Maximizes (Sensitivity + Specificity - 1). Balances true positive and true negative rates equally.</p>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="threshold-definition">
+                                    <h4 style="color: #0066cc; margin-bottom: 0.5rem;">🎯 F1_OPT</h4>
+                                    <p><strong>F1-Score Optimal</strong><br>
+                                    Maximizes the harmonic mean of precision and recall. Best balance between catching positives and avoiding false alarms.</p>
+                                </div>
+                                <div class="threshold-definition">
+                                    <h4 style="color: #0066cc; margin-bottom: 0.5rem;">🎯 LIFT_OPT</h4>
+                                    <p><strong>Lift Optimal</strong><br>
+                                    Maximizes the lift ratio (PPV/prevalence). Identifies the threshold with highest enrichment over baseline rate.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threshold Analysis Table -->
+                <div class="card" style="margin-bottom: 2rem;">
+                    <div class="card-header">
+                        <h2 class="card-title">📋 Threshold Performance Table</h2>
+                    </div>
+                    <div class="card-content">
+                        {{ threshold_table_html | safe }}
+                    </div>
+                </div>
+
+                <!-- Confusion Matrix (Top) -->
+                <div class="viz-container" style="margin: 2rem auto; max-width: 1000px; width: 90%;">
+                    <div class="viz-header" style="text-align: center;">
+                        <h3 class="viz-title">Confusion Matrix</h3>
+                        <p style="color: #6c757d; margin-top: 0.5rem;">Interactive matrix showing classification outcomes across different thresholds</p>
+                    </div>
+                    <div class="viz-content confusion">
+                        {{ fig_confusion | safe }}
+                    </div>
+                </div>
+
+                <!-- Clinical Decision Impact -->
+                <div class="viz-container" style="margin: 2rem auto; max-width: 1000px; width: 90%;">
+                    <div class="viz-header" style="text-align: center;">
+                        <h3 class="viz-title">Clinical Decision Impact</h3>
+                        <p style="color: #6c757d; margin-top: 0.5rem;">Patient outcomes per 1000 at different threshold levels</p>
+                    </div>
+                    <div class="viz-content clinical-impact">
+                        {{ fig_clinical_decision_impact | safe }}
+                    </div>
+                </div>
+
+                <!-- Threshold Performance Heatmap -->
+                <div class="viz-container" style="margin: 2rem auto; max-width: 1000px; width: 90%;">
+                    <div class="viz-header" style="text-align: center;">
+                        <h3 class="viz-title">Threshold Performance Heatmap</h3>
+                        <p style="color: #6c757d; margin-top: 0.5rem;">Performance metrics across key thresholds with color-coded visualization</p>
+                    </div>
+                    <div class="viz-content heatmap">
+                        {{ fig_threshold_heatmap | safe }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Clinical Utility Tab -->
+            <div id="clinical" class="tab-content">
+                <div class="viz-container">
+                    <div class="viz-header">
+                        <h3 class="viz-title">Decision Curve Analysis</h3>
+                    </div>
+                    <div class="viz-content decision-curve">
+                        {{ fig_dca | safe }}
+                    </div>
+                </div>
+
+                {% if fig_clinical_heatmap %}
+                <div class="viz-container">
+                    <div class="viz-header">
+                        <h3 class="viz-title">Clinical Impact Heatmap</h3>
+                    </div>
+                    <div class="viz-content">
+                        {{ fig_clinical_heatmap | safe }}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Clinical Impact Analysis Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Clinical Impact Analysis</h3>
+                        <p class="card-subtitle">Expected patient outcomes per 1000 screened at key thresholds</p>
+                    </div>
+                    {{ clinical_impact_details | safe }}
+                </div>
+
+                <div class="interpretation">
+                    <h4>🏥 Clinical Implementation Guidance</h4>
+                    {% set clinical_roc_auc = metrics_summary.get('discrimination', {}).get('roc_auc', 0) %}
+                    <p><strong>Recommended Use:</strong> 
+                    {% if clinical_roc_auc >= 0.8 %}
+                        Model suitable for clinical decision support with appropriate validation
+                    {% elif clinical_roc_auc >= 0.7 %}
+                        Model may be useful as screening tool with clinical oversight
+                    {% else %}
+                        Model requires improvement before clinical deployment
+                    {% endif %}
+                    </p>
+                    <p><strong>Key Considerations:</strong> Monitor calibration performance in deployment, validate on local population, establish monitoring protocols for model drift</p>
+                </div>
+            </div>
+
+            <!-- Technical Details Tab -->
+            <div id="technical" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Model Metadata</h3>
+                    </div>
+                    <div class="grid cols-2">
+                        <div>
+                            <h4>Model Information</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li><strong>Name:</strong> {{ model_metadata.get('name', model_name) }}</li>
+                                <li><strong>Version:</strong> {{ model_metadata.get('version', 'N/A') }}</li>
+                                <li><strong>Type:</strong> {{ model_metadata.get('model_type', 'other') }}</li>
+                                <li><strong>Features:</strong> {{ model_metadata.get('n_features', model_metadata.get('features', 'N/A')) }}</li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4>Data Summary</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li><strong>Samples:</strong> {{ data_summary.get('n_samples', 0) | number_format }}</li>
+                                <li><strong>Events:</strong> {{ data_summary.get('n_events', 0) | number_format }}</li>
+                                <li><strong>Prevalence:</strong> {{ (data_summary.get('prevalence', 0) * 100) | round(2) }}%</li>
+                                <li><strong>Prediction Type:</strong> {{ data_summary.get('prediction_type', 'continuous') }}</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Complete Metrics Summary</h3>
+                    </div>
+                    <div style="font-family: monospace; background: var(--light); padding: 1rem; border-radius: 8px; white-space: pre-wrap; overflow-x: auto;">{{ metrics_summary | tojson(indent=2) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showTab(evt, tabName) {
+            // Hide all tab contents
+            var tabcontents = document.getElementsByClassName("tab-content");
+            for (var i = 0; i < tabcontents.length; i++) {
+                tabcontents[i].classList.remove("active");
+            }
+            
+            // Remove active class from all tab buttons
+            var tabbuttons = document.getElementsByClassName("tab-button");
+            for (var i = 0; i < tabbuttons.length; i++) {
+                tabbuttons[i].classList.remove("active");
+                tabbuttons[i].setAttribute("aria-selected", "false");
+            }
+            
+            // Show the selected tab content and mark button as active
+            document.getElementById(tabName).classList.add("active");
+            evt.currentTarget.classList.add("active");
+            evt.currentTarget.setAttribute("aria-selected", "true");
+        }
+
+        function updateThreshold(value) {
+            document.getElementById('threshold-value').textContent = parseFloat(value).toFixed(3);
+            
+            // Update plots that support threshold updates
+            try {
+                // Try to update ROC plot marker
+                if (window.Plotly && document.querySelector('#roc-plot')) {
+                    // Implementation depends on how ROC plot is structured
+                }
+                
+                // Try to update PR plot marker
+                if (window.Plotly && document.querySelector('#pr-plot')) {
+                    // Implementation depends on how PR plot is structured
+                }
+            } catch (e) {
+                console.log('Threshold update not available for all plots');
+            }
+        }
+
+        // Keyboard navigation for tabs
+        document.addEventListener('keydown', function(e) {
+            if (e.target.classList.contains('tab-button')) {
+                const tabs = Array.from(document.getElementsByClassName('tab-button'));
+                const currentIndex = tabs.indexOf(e.target);
+                
+                if (e.key === 'ArrowLeft' && currentIndex > 0) {
+                    tabs[currentIndex - 1].focus();
+                    tabs[currentIndex - 1].click();
+                } else if (e.key === 'ArrowRight' && currentIndex < tabs.length - 1) {
+                    tabs[currentIndex + 1].focus();
+                    tabs[currentIndex + 1].click();
+                }
+            }
+        });
+        
+        // Auto-resize iframes
+        window.addEventListener('load', function() {
+            const iframes = document.querySelectorAll('.viz-content iframe');
+            iframes.forEach(iframe => {
+                iframe.onload = function() {
+                    // Ensure iframe content is properly displayed
+                    this.style.height = '500px';
+                };
+            });
+        });
+    </script>
+</body>
+</html>

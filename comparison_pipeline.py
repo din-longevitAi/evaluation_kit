@@ -1,0 +1,829 @@
+"""Model comparison pipeline for EvaKit.
+
+This module provides the ComparisonPipeline class that orchestrates the comparison
+of two binary classification models by leveraging the existing EvaluationPipeline.
+"""
+
+import json
+import logging
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple, Union
+
+import numpy as np
+import pandas as pd
+
+from config import (
+    ComparisonMetadata, ComparisonResults, ComparisonSummary, ComparisonType,
+    EvalConfig, EvaluationResults, ModelMetadata, PerformanceDifference
+)
+from evaluation_pipeline import EvaluationPipeline
+from statistical_comparison import StatisticalComparisonAnalyzer
+from comparison_visualization import (
+    plot_roc_comparison, plot_pr_comparison, plot_decision_curve_comparison,
+    create_performance_difference_heatmap, create_threshold_performance_matrix,
+    create_statistical_tests_display
+)
+from comparison_report import generate_comparison_report
+from validators import DataValidator
+
+logger = logging.getLogger(__name__)
+
+
+class ComparisonPipeline:
+    """Pipeline for comparing two binary classification models.
+    
+    This class orchestrates the comparison of two models by:
+    1. Running individual evaluations using the existing EvaluationPipeline
+    2. Computing performance differences between models
+    3. Generating comparison-specific outputs and summaries
+    4. Saving comprehensive comparison results
+    
+    The pipeline reuses all existing evaluation logic to ensure consistency
+    and avoid code duplication.
+    """
+    
+    def __init__(self, config: EvalConfig, enable_statistical_tests: bool = True):
+        """Initialize the comparison pipeline.
+        
+        Args:
+            config: Configuration for the evaluation (shared by both models)
+            enable_statistical_tests: Whether to run statistical significance tests
+        """
+        self.config = config
+        self.enable_statistical_tests = enable_statistical_tests
+        self.individual_pipeline = EvaluationPipeline(config)
+        self.validator = DataValidator(add_id_if_missing=True)
+        
+        if enable_statistical_tests:
+            self.statistical_analyzer = StatisticalComparisonAnalyzer(random_state=42)
+    
+    def run_dual_file_comparison(
+        self,
+        model1_file: Path,
+        model1_metadata: ModelMetadata,
+        model2_file: Path, 
+        model2_metadata: ModelMetadata,
+        output_dir: Path,
+        comparison_metadata: Optional[ComparisonMetadata] = None
+    ) -> ComparisonResults:
+        """Compare two models using separate prediction files.
+        
+        Args:
+            model1_file: Path to first model's predictions CSV
+            model1_metadata: Metadata for first model
+            model2_file: Path to second model's predictions CSV
+            model2_metadata: Metadata for second model
+            output_dir: Directory to save comparison results
+            comparison_metadata: Optional comparison metadata (will create default if None)
+            
+        Returns:
+            Complete comparison results
+            
+        Raises:
+            ValueError: If files cannot be read or have incompatible data
+        """
+        logger.info(f"Starting dual-file comparison: {model1_metadata.name} vs {model2_metadata.name}")
+        
+        # Create default comparison metadata if not provided
+        if comparison_metadata is None:
+            comparison_metadata = ComparisonMetadata(
+                model1_name=model1_metadata.name,
+                model2_name=model2_metadata.name,
+                comparison_type=ComparisonType.DUAL_FILE
+            )
+        
+        # Load and validate input files
+        try:
+            model1_df = pd.read_csv(model1_file)
+            model2_df = pd.read_csv(model2_file)
+        except Exception as e:
+            raise ValueError(f"Failed to load prediction files: {e}")
+        
+        # Validate data compatibility
+        self._validate_comparison_compatibility(model1_df, model2_df, model1_metadata, model2_metadata)
+        
+        # Setup individual output directories
+        output_dir = Path(output_dir)
+        model1_dir = output_dir / "model1_individual"
+        model2_dir = output_dir / "model2_individual"
+        comparison_dir = output_dir / "comparison_analysis"
+        
+        # Create directories
+        for dir_path in [model1_dir, model2_dir, comparison_dir]:
+            dir_path.mkdir(parents=True, exist_ok=True)
+        
+        # Run individual evaluations
+        logger.info("Running individual model evaluations...")
+        
+        # Set output directories for individual evaluations
+        original_output_dir = self.config.output_dir
+        
+        try:
+            # Evaluate Model 1
+            self.config.output_dir = model1_dir
+            model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
+            
+            # Evaluate Model 2
+            self.config.output_dir = model2_dir
+            model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
+            
+        finally:
+            # Restore original output directory
+            self.config.output_dir = original_output_dir
+        
+        # Save individual results
+        logger.info("Saving individual evaluation results...")
+        self.individual_pipeline.save_results(model1_results, model1_dir)
+        self.individual_pipeline.save_results(model2_results, model2_dir)
+        
+        # Compute comparison analysis
+        logger.info("Computing performance differences...")
+        performance_differences = self._compute_performance_differences(model1_results, model2_results)
+        
+        # Run statistical tests if enabled
+        statistical_tests = {}
+        if self.enable_statistical_tests:
+            logger.info("Running statistical significance tests...")
+            statistical_tests = self._run_statistical_tests(
+                model1_df, model2_df, model1_results, model2_results
+            )
+        
+        # Generate comparison summary
+        logger.info("Generating comparison summary...")
+        comparison_summary = self._generate_comparison_summary(
+            model1_results, model2_results, performance_differences, comparison_metadata, statistical_tests
+        )
+        
+        # Generate comparison visualizations
+        logger.info("Generating comparison visualizations...")
+        plot_paths = self._generate_comparison_visualizations(
+            model1_results, model2_results, statistical_tests, 
+            performance_differences, output_dir
+        )
+        
+        # Create comparison results
+        comparison_results = ComparisonResults(
+            model1_results=model1_results,
+            model2_results=model2_results,
+            comparison_metadata=comparison_metadata,
+            statistical_tests=statistical_tests,
+            performance_differences=performance_differences,
+            comparison_summary=comparison_summary,
+            harmonized_thresholds=self._get_harmonized_thresholds(model1_results, model2_results)
+        )
+        
+        # Save comparison analysis
+        logger.info("Saving comparison analysis...")
+        self._save_comparison_results(comparison_results, comparison_dir, plot_paths)
+        
+        logger.info("Dual-file comparison completed successfully")
+        return comparison_results
+    
+    def run_multi_model_comparison(
+        self,
+        multi_model_file: Path,
+        model1_name: str,
+        model1_metadata: ModelMetadata,
+        model2_name: str,
+        model2_metadata: ModelMetadata,
+        output_dir: Path,
+        comparison_metadata: Optional[ComparisonMetadata] = None
+    ) -> ComparisonResults:
+        """Compare two models using a single file with model_name column.
+        
+        Args:
+            multi_model_file: Path to CSV with model_name column
+            model1_name: Name identifier for first model in the file
+            model1_metadata: Metadata for first model
+            model2_name: Name identifier for second model in the file
+            model2_metadata: Metadata for second model
+            output_dir: Directory to save comparison results
+            comparison_metadata: Optional comparison metadata
+            
+        Returns:
+            Complete comparison results
+            
+        Raises:
+            ValueError: If file cannot be read or models not found
+        """
+        logger.info(f"Starting multi-model comparison: {model1_name} vs {model2_name}")
+        
+        # Create default comparison metadata if not provided
+        if comparison_metadata is None:
+            comparison_metadata = ComparisonMetadata(
+                model1_name=model1_name,
+                model2_name=model2_name,
+                comparison_type=ComparisonType.MULTI_MODEL
+            )
+        
+        # Load and split multi-model file
+        try:
+            multi_df = pd.read_csv(multi_model_file)
+        except Exception as e:
+            raise ValueError(f"Failed to load multi-model file: {e}")
+        
+        # Validate multi-model format
+        if 'model_name' not in multi_df.columns:
+            raise ValueError("Multi-model file must contain 'model_name' column")
+        
+        # Split data by model
+        model1_df = multi_df[multi_df['model_name'] == model1_name].copy()
+        model2_df = multi_df[multi_df['model_name'] == model2_name].copy()
+        
+        # Validate model data exists
+        if len(model1_df) == 0:
+            raise ValueError(f"No data found for model '{model1_name}'")
+        if len(model2_df) == 0:
+            raise ValueError(f"No data found for model '{model2_name}'")
+        
+        # Remove model_name column for individual evaluation
+        model1_df = model1_df.drop('model_name', axis=1)
+        model2_df = model2_df.drop('model_name', axis=1)
+        
+        # Validate data compatibility
+        self._validate_comparison_compatibility(model1_df, model2_df, model1_metadata, model2_metadata)
+        
+        # Setup output directories
+        output_dir = Path(output_dir)
+        model1_dir = output_dir / "model1_individual"
+        model2_dir = output_dir / "model2_individual"
+        comparison_dir = output_dir / "comparison_analysis"
+        
+        # Create directories
+        for dir_path in [model1_dir, model2_dir, comparison_dir]:
+            dir_path.mkdir(parents=True, exist_ok=True)
+        
+        # Run individual evaluations
+        logger.info("Running individual model evaluations...")
+        
+        original_output_dir = self.config.output_dir
+        
+        try:
+            # Evaluate Model 1
+            self.config.output_dir = model1_dir
+            model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
+            
+            # Evaluate Model 2
+            self.config.output_dir = model2_dir
+            model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
+            
+        finally:
+            # Restore original output directory
+            self.config.output_dir = original_output_dir
+        
+        # Save individual results
+        self.individual_pipeline.save_results(model1_results, model1_dir)
+        self.individual_pipeline.save_results(model2_results, model2_dir)
+        
+        # Compute comparison analysis
+        performance_differences = self._compute_performance_differences(model1_results, model2_results)
+        
+        # Run statistical tests if enabled
+        statistical_tests = {}
+        if self.enable_statistical_tests:
+            logger.info("Running statistical significance tests...")
+            statistical_tests = self._run_statistical_tests(
+                model1_df, model2_df, model1_results, model2_results
+            )
+        
+        # Generate comparison summary
+        comparison_summary = self._generate_comparison_summary(
+            model1_results, model2_results, performance_differences, comparison_metadata, statistical_tests
+        )
+        
+        # Generate comparison visualizations
+        logger.info("Generating comparison visualizations...")
+        plot_paths = self._generate_comparison_visualizations(
+            model1_results, model2_results, statistical_tests, 
+            performance_differences, output_dir
+        )
+        
+        # Create comparison results
+        comparison_results = ComparisonResults(
+            model1_results=model1_results,
+            model2_results=model2_results,
+            comparison_metadata=comparison_metadata,
+            statistical_tests=statistical_tests,
+            performance_differences=performance_differences,
+            comparison_summary=comparison_summary,
+            harmonized_thresholds=self._get_harmonized_thresholds(model1_results, model2_results)
+        )
+        
+        # Save comparison analysis
+        self._save_comparison_results(comparison_results, comparison_dir, plot_paths)
+        
+        logger.info("Multi-model comparison completed successfully")
+        return comparison_results
+    
+    def _validate_comparison_compatibility(
+        self,
+        model1_df: pd.DataFrame,
+        model2_df: pd.DataFrame,
+        model1_metadata: ModelMetadata,
+        model2_metadata: ModelMetadata
+    ) -> None:
+        """Validate that two datasets can be fairly compared.
+        
+        Args:
+            model1_df: First model's prediction data
+            model2_df: Second model's prediction data
+            model1_metadata: First model's metadata
+            model2_metadata: Second model's metadata
+            
+        Raises:
+            ValueError: If models cannot be fairly compared
+        """
+        # Basic column validation
+        required_columns = {'actual', 'predicted'}
+        for df, model_name in [(model1_df, model1_metadata.name), (model2_df, model2_metadata.name)]:
+            missing_cols = required_columns - set(df.columns)
+            if missing_cols:
+                raise ValueError(f"Model {model_name} missing required columns: {missing_cols}")
+        
+        # Validate both have sufficient data
+        min_samples = 100  # Minimum for reliable comparison
+        if len(model1_df) < min_samples:
+            raise ValueError(f"Model {model1_metadata.name} has insufficient data: {len(model1_df)} < {min_samples}")
+        if len(model2_df) < min_samples:
+            raise ValueError(f"Model {model2_metadata.name} has insufficient data: {len(model2_df)} < {min_samples}")
+        
+        # Validate prediction ranges are reasonable
+        for df, model_name in [(model1_df, model1_metadata.name), (model2_df, model2_metadata.name)]:
+            pred_min, pred_max = df['predicted'].min(), df['predicted'].max()
+            if pred_min < 0 or pred_max > 1:
+                logger.warning(f"Model {model_name} predictions outside [0,1]: [{pred_min:.3f}, {pred_max:.3f}]")
+        
+        logger.info(f"Comparison compatibility validated: {len(model1_df)} vs {len(model2_df)} samples")
+    
+    def _compute_performance_differences(
+        self,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults
+    ) -> Dict[str, PerformanceDifference]:
+        """Compute performance differences between two models.
+        
+        Args:
+            model1_results: Results from first model
+            model2_results: Results from second model
+            
+        Returns:
+            Dictionary of performance differences by metric name
+        """
+        differences = {}
+        
+        # Discrimination metrics
+        differences['roc_auc'] = PerformanceDifference(
+            metric_name='ROC AUC',
+            model1_value=model1_results.discrimination.roc_auc,
+            model2_value=model2_results.discrimination.roc_auc,
+            absolute_difference=model2_results.discrimination.roc_auc - model1_results.discrimination.roc_auc,
+            clinical_significance=self._interpret_auc_difference(
+                model2_results.discrimination.roc_auc - model1_results.discrimination.roc_auc
+            )
+        )
+        
+        differences['pr_auc'] = PerformanceDifference(
+            metric_name='PR AUC',
+            model1_value=model1_results.discrimination.pr_auc,
+            model2_value=model2_results.discrimination.pr_auc,
+            absolute_difference=model2_results.discrimination.pr_auc - model1_results.discrimination.pr_auc,
+            clinical_significance=self._interpret_pr_auc_difference(
+                model2_results.discrimination.pr_auc - model1_results.discrimination.pr_auc
+            )
+        )
+        
+        # Calibration metrics  
+        differences['brier_score'] = PerformanceDifference(
+            metric_name='Brier Score',
+            model1_value=model1_results.calibration.brier_score,
+            model2_value=model2_results.calibration.brier_score,
+            absolute_difference=model2_results.calibration.brier_score - model1_results.calibration.brier_score,
+            clinical_significance=self._interpret_brier_difference(
+                model2_results.calibration.brier_score - model1_results.calibration.brier_score
+            )
+        )
+        
+        differences['calibration_intercept'] = PerformanceDifference(
+            metric_name='Calibration Intercept',
+            model1_value=model1_results.calibration.calibration_intercept,
+            model2_value=model2_results.calibration.calibration_intercept,
+            absolute_difference=model2_results.calibration.calibration_intercept - model1_results.calibration.calibration_intercept,
+            clinical_significance=self._interpret_intercept_difference(
+                model2_results.calibration.calibration_intercept - model1_results.calibration.calibration_intercept
+            )
+        )
+        
+        differences['calibration_slope'] = PerformanceDifference(
+            metric_name='Calibration Slope',
+            model1_value=model1_results.calibration.calibration_slope,
+            model2_value=model2_results.calibration.calibration_slope,
+            absolute_difference=model2_results.calibration.calibration_slope - model1_results.calibration.calibration_slope,
+            clinical_significance=self._interpret_slope_difference(
+                model2_results.calibration.calibration_slope - model1_results.calibration.calibration_slope
+            )
+        )
+        
+        return differences
+    
+    def _run_statistical_tests(
+        self,
+        model1_df: pd.DataFrame,
+        model2_df: pd.DataFrame,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults
+    ) -> Dict:
+        """Run statistical tests to compare model performance.
+        
+        Args:
+            model1_df: DataFrame with model 1 predictions
+            model2_df: DataFrame with model 2 predictions  
+            model1_results: Complete evaluation results from model 1
+            model2_results: Complete evaluation results from model 2
+            
+        Returns:
+            Dictionary of statistical test results
+        """
+        # Extract predictions and true labels
+        y_true = model1_df['actual'].values  # Same for both models
+        y_pred1 = model1_df['predicted'].values
+        y_pred2 = model2_df['predicted'].values
+        
+        # Run comprehensive statistical comparison
+        return self.statistical_analyzer.comprehensive_comparison(
+            y_true=y_true,
+            y_pred1=y_pred1,
+            y_pred2=y_pred2,
+            results1=model1_results,
+            results2=model2_results,
+            include_bootstrap=True,
+            bootstrap_samples=500  # Reduced for performance
+        )
+    
+    def _generate_comparison_summary(
+        self,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults,
+        performance_differences: Dict[str, PerformanceDifference],
+        comparison_metadata: ComparisonMetadata,
+        statistical_tests: Optional[Dict] = None
+    ) -> ComparisonSummary:
+        """Generate high-level comparison summary and recommendations.
+        
+        Args:
+            model1_results: Results from first model
+            model2_results: Results from second model
+            performance_differences: Computed performance differences
+            comparison_metadata: Comparison metadata
+            
+        Returns:
+            Comparison summary with recommendations
+        """
+        # Determine winner based on multiple criteria
+        auc_diff = performance_differences['roc_auc'].absolute_difference
+        brier_diff = performance_differences['brier_score'].absolute_difference
+        
+        # Score each model (simple scoring system)
+        model1_score = 0
+        model2_score = 0
+        
+        # AUC scoring (higher is better)
+        if abs(auc_diff) > 0.01:  # Meaningful difference threshold
+            if auc_diff > 0:
+                model2_score += 2
+            else:
+                model1_score += 2
+        else:
+            model1_score += 1
+            model2_score += 1
+        
+        # Brier scoring (lower is better)
+        if abs(brier_diff) > 0.005:  # Meaningful difference threshold
+            if brier_diff < 0:  # Model 2 has lower (better) Brier score
+                model2_score += 2
+            else:
+                model1_score += 2
+        else:
+            model1_score += 1
+            model2_score += 1
+        
+        # Determine recommended model
+        if model2_score > model1_score:
+            recommended_model = model2_results.metadata.name
+            confidence = "High" if (model2_score - model1_score) >= 2 else "Medium"
+        elif model1_score > model2_score:
+            recommended_model = model1_results.metadata.name
+            confidence = "High" if (model1_score - model2_score) >= 2 else "Medium"
+        else:
+            # Tie - prefer model with better AUC as tiebreaker
+            if auc_diff > 0:
+                recommended_model = model2_results.metadata.name
+            else:
+                recommended_model = model1_results.metadata.name
+            confidence = "Low"
+        
+        # Generate advantages/concerns
+        key_advantages = []
+        key_concerns = []
+        
+        winner_is_model2 = (recommended_model == model2_results.metadata.name)
+        
+        if winner_is_model2:
+            if auc_diff > 0.01:
+                key_advantages.append(f"Superior discrimination (ROC AUC: +{auc_diff:.3f})")
+            if brier_diff < -0.005:
+                key_advantages.append(f"Better calibration (Brier Score: {brier_diff:.3f})")
+            
+            if auc_diff < -0.005:
+                key_concerns.append("Slightly lower discrimination than alternative")
+            if brier_diff > 0.005:
+                key_concerns.append("Poorer calibration than alternative")
+        else:
+            if auc_diff < -0.01:
+                key_advantages.append(f"Superior discrimination (ROC AUC: +{-auc_diff:.3f})")
+            if brier_diff > 0.005:
+                key_advantages.append(f"Better calibration (Brier Score: {-brier_diff:.3f})")
+            
+            if auc_diff > 0.005:
+                key_concerns.append("Slightly lower discrimination than alternative")
+            if brier_diff < -0.005:
+                key_concerns.append("Poorer calibration than alternative")
+        
+        # Generate clinical recommendation
+        clinical_rec = self._generate_clinical_recommendation(
+            recommended_model, confidence, performance_differences, comparison_metadata
+        )
+        
+        # Statistical summary
+        if statistical_tests:
+            significant_tests = [name for name, test in statistical_tests.items() if test.is_significant]
+            if significant_tests:
+                stat_summary = f"Based on {len(performance_differences)} metrics with {len(significant_tests)} statistically significant differences"
+            else:
+                stat_summary = f"Based on {len(performance_differences)} metrics with no statistically significant differences"
+        else:
+            stat_summary = f"Based on {len(performance_differences)} performance metrics comparison"
+        
+        return ComparisonSummary(
+            recommended_model=recommended_model,
+            recommendation_confidence=confidence,
+            key_advantages=key_advantages,
+            key_concerns=key_concerns,
+            clinical_recommendation=clinical_rec,
+            statistical_summary=stat_summary
+        )
+    
+    def _get_harmonized_thresholds(
+        self,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults
+    ) -> List[float]:
+        """Get harmonized threshold list for comparison.
+        
+        Args:
+            model1_results: Results from first model
+            model2_results: Results from second model
+            
+        Returns:
+            List of thresholds used by both models
+        """
+        # Use the config thresholds since both models used the same config
+        return sorted(self.config.thresholds)
+    
+    def _generate_comparison_visualizations(
+        self,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults,
+        statistical_tests: Dict,
+        performance_differences: Dict[str, PerformanceDifference],
+        output_dir: Path
+    ) -> Dict[str, Path]:
+        """Generate all comparison visualizations.
+        
+        Args:
+            model1_results: Evaluation results from model 1
+            model2_results: Evaluation results from model 2
+            statistical_tests: Dictionary of statistical test results
+            performance_differences: Dictionary of performance differences
+            output_dir: Directory to save plots
+            
+        Returns:
+            Dictionary mapping plot names to file paths
+        """
+        if not self.config.generate_plots:
+            logger.info("Plot generation disabled, skipping comparison visualizations")
+            return {}
+        
+        logger.info("Generating comparison visualizations...")
+        plot_paths = {}
+        
+        try:
+            # Create plots directory
+            plots_dir = output_dir / 'plots'
+            plots_dir.mkdir(parents=True, exist_ok=True)
+            
+            # Combined plots (ROC, PR, Decision Curves)
+            logger.info("Creating combined performance curves...")
+            
+            # ROC comparison with DeLong test
+            delong_test = statistical_tests.get('delong_test')
+            plot_paths['roc_comparison'] = plot_roc_comparison(
+                model1_results, model2_results, delong_test, plots_dir, save_png=True
+            )
+            
+            # PR comparison with bootstrap test
+            bootstrap_auc_test = statistical_tests.get('bootstrap_auc')
+            plot_paths['pr_comparison'] = plot_pr_comparison(
+                model1_results, model2_results, bootstrap_auc_test, plots_dir, save_png=True
+            )
+            
+            # Decision curve comparison with net benefit test
+            net_benefit_test = statistical_tests.get('net_benefit_comparison')
+            plot_paths['decision_curve_comparison'] = plot_decision_curve_comparison(
+                model1_results, model2_results, net_benefit_test, plots_dir, save_png=True
+            )
+            
+            # Comparison-specific visualizations
+            logger.info("Creating comparison-specific visualizations...")
+            
+            # Performance difference heatmap
+            try:
+                logger.info("Creating performance difference heatmap...")
+                plot_paths['performance_heatmap'] = create_performance_difference_heatmap(
+                    performance_differences, statistical_tests, plots_dir, save_png=True
+                )
+                logger.info("Performance heatmap completed successfully")
+            except Exception as e:
+                logger.error(f"Failed to create performance heatmap: {e}")
+            
+            # Threshold performance matrix
+            try:
+                logger.info("Creating threshold performance matrix...")
+                key_thresholds = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+                plot_paths['threshold_matrix'] = create_threshold_performance_matrix(
+                    model1_results, model2_results, key_thresholds, plots_dir, save_png=True
+                )
+                logger.info("Threshold matrix completed successfully")
+            except Exception as e:
+                logger.error(f"Failed to create threshold matrix: {e}")
+            
+            # Statistical results visualization
+            try:
+                logger.info("Creating statistical test results display...")
+                plot_paths['statistical_display'] = create_statistical_tests_display(
+                    statistical_tests, plots_dir, save_png=True
+                )
+                logger.info("Statistical display completed successfully")
+            except Exception as e:
+                logger.error(f"Failed to create statistical display: {e}")
+            
+            logger.info(f"Successfully generated {len(plot_paths)} comparison visualizations")
+            
+        except Exception as e:
+            logger.error(f"Error generating comparison visualizations: {e}")
+            
+        return plot_paths
+
+    def _save_comparison_results(
+        self,
+        comparison_results: ComparisonResults,
+        comparison_dir: Path,
+        plot_paths: Optional[Dict[str, Path]] = None
+    ) -> None:
+        """Save comparison analysis results and generate report.
+        
+        Args:
+            comparison_results: Complete comparison results
+            comparison_dir: Directory to save comparison analysis
+            plot_paths: Optional dictionary of plot paths from visualization generation
+        """
+        # Save performance differences as CSV
+        perf_diff_data = []
+        for metric_name, diff in comparison_results.performance_differences.items():
+            perf_diff_data.append({
+                'metric': diff.metric_name,
+                'model1_value': diff.model1_value,
+                'model2_value': diff.model2_value,
+                'absolute_difference': diff.absolute_difference,
+                'relative_difference': diff.relative_difference,
+                'model2_is_better': diff.model2_is_better,
+                'clinical_significance': diff.clinical_significance
+            })
+        
+        perf_diff_df = pd.DataFrame(perf_diff_data)
+        perf_diff_df.to_csv(comparison_dir / 'performance_differences.csv', index=False)
+        
+        # Save comparison metadata as JSON
+        metadata_dict = comparison_results.comparison_metadata.model_dump()
+        metadata_dict['comparison_date'] = metadata_dict['comparison_date'].isoformat()
+        
+        with open(comparison_dir / 'comparison_metadata.json', 'w') as f:
+            json.dump(metadata_dict, f, indent=2)
+        
+        # Save comparison summary as JSON
+        summary_dict = comparison_results.comparison_summary.model_dump()
+        
+        with open(comparison_dir / 'comparison_summary.json', 'w') as f:
+            json.dump(summary_dict, f, indent=2)
+        
+        # Save statistical test results as JSON if available
+        if comparison_results.statistical_tests:
+            statistical_tests_dict = {}
+            for test_name, test_result in comparison_results.statistical_tests.items():
+                statistical_tests_dict[test_name] = test_result.model_dump()
+            
+            with open(comparison_dir / 'statistical_tests.json', 'w') as f:
+                json.dump(statistical_tests_dict, f, indent=2)
+        
+        logger.info(f"Comparison analysis saved to {comparison_dir}")
+        
+        # Generate comprehensive comparison report and store path
+        if self.config.generate_plots:
+            try:
+                logger.info("Generating comprehensive comparison report...")
+                report_path = generate_comparison_report(
+                    comparison_results=comparison_results,
+                    output_dir=comparison_dir,
+                    plot_paths=plot_paths
+                )
+                # Store report path in comparison results
+                comparison_results.report_path = report_path
+                logger.info(f"Comparison report generated: {report_path}")
+                
+            except Exception as e:
+                logger.error(f"Failed to generate comparison report: {e}")
+                # Continue execution - report generation failure shouldn't stop the pipeline
+        else:
+            logger.info("Plot generation disabled, skipping comparison report")
+    
+    # Clinical interpretation helper methods
+    def _interpret_auc_difference(self, diff: float) -> str:
+        """Interpret AUC difference clinically."""
+        if abs(diff) < 0.01:
+            return "Negligible difference in discrimination"
+        elif abs(diff) < 0.03:
+            return "Small difference in discrimination"
+        elif abs(diff) < 0.05:
+            return "Moderate difference in discrimination"
+        else:
+            return "Large difference in discrimination"
+    
+    def _interpret_pr_auc_difference(self, diff: float) -> str:
+        """Interpret PR AUC difference clinically."""
+        if abs(diff) < 0.005:
+            return "Negligible difference in precision-recall performance"
+        elif abs(diff) < 0.02:
+            return "Small difference in precision-recall performance"
+        elif abs(diff) < 0.05:
+            return "Moderate difference in precision-recall performance"
+        else:
+            return "Large difference in precision-recall performance"
+    
+    def _interpret_brier_difference(self, diff: float) -> str:
+        """Interpret Brier score difference clinically."""
+        if abs(diff) < 0.005:
+            return "Negligible difference in overall performance"
+        elif abs(diff) < 0.01:
+            return "Small difference in overall performance"
+        elif abs(diff) < 0.02:
+            return "Moderate difference in overall performance"
+        else:
+            return "Large difference in overall performance"
+    
+    def _interpret_intercept_difference(self, diff: float) -> str:
+        """Interpret calibration intercept difference clinically."""
+        if abs(diff) < 0.05:
+            return "Similar calibration bias"
+        elif abs(diff) < 0.1:
+            return "Small difference in calibration bias"
+        else:
+            return "Substantial difference in calibration bias"
+    
+    def _interpret_slope_difference(self, diff: float) -> str:
+        """Interpret calibration slope difference clinically."""
+        if abs(diff) < 0.05:
+            return "Similar calibration spread"
+        elif abs(diff) < 0.1:
+            return "Small difference in calibration spread"
+        else:
+            return "Substantial difference in calibration spread"
+    
+    def _generate_clinical_recommendation(
+        self,
+        recommended_model: str,
+        confidence: str,
+        performance_differences: Dict[str, PerformanceDifference],
+        comparison_metadata: ComparisonMetadata
+    ) -> str:
+        """Generate clinical recommendation based on comparison results."""
+        auc_diff = performance_differences['roc_auc'].absolute_difference
+        brier_diff = performance_differences['brier_score'].absolute_difference
+        
+        if confidence == "High":
+            if abs(auc_diff) > 0.02 and abs(brier_diff) > 0.01:
+                return f"Strong recommendation to deploy {recommended_model} - shows superior performance across multiple metrics"
+            else:
+                return f"Recommend {recommended_model} for deployment with standard monitoring"
+        elif confidence == "Medium":
+            return f"Consider {recommended_model} for deployment with enhanced monitoring and validation"
+        else:
+            return f"Models show similar performance - consider other factors (complexity, interpretability, computational cost) for selection"
