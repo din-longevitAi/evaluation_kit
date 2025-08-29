@@ -296,6 +296,24 @@
             display: block;
         }
         
+        /* Responsive Plotly Plot Styling */
+        .viz-content .plotly-graph-div {
+            width: 100% !important;
+            height: 100% !important;
+            min-height: inherit;
+        }
+        
+        .viz-content .js-plotly-plot {
+            width: 100% !important;
+            height: 100% !important;
+        }
+        
+        /* Ensure plots fill their containers responsively */
+        .viz-content > div:has(.plotly-graph-div) {
+            width: 100% !important;
+            height: 100% !important;
+        }
+        
         /* Stat Cards */
         .stat-grid {
             display: grid;
@@ -787,9 +805,9 @@
                     <h4>⚖️ Calibration Assessment</h4>
                     {% set brier_score = metrics_summary.get('calibration', {}).get('brier_score', 0) %}
                     {% set brier_baseline = metrics_summary.get('calibration', {}).get('brier_baseline', 0) %}
-                    {% set ece = metrics_summary.get('calibration', {}).get('ece', 0) %}
+                    {% set ece = metrics_summary.get('calibration', {}).get('ece') %}
                     <p><strong>Brier Score:</strong> {{ brier_score | round(4) }} (baseline: {{ brier_baseline | round(4) }}) - {{ "Excellent" if brier_score < 0.1 else "Good" if brier_score < 0.15 else "Fair" if brier_score < 0.2 else "Poor" }} overall performance</p>
-                    {% if ece %}
+                    {% if ece is not none %}
                     <p><strong>Expected Calibration Error:</strong> {{ (ece * 100) | round(2) }}% - {{ "Excellent" if ece < 0.05 else "Good" if ece < 0.1 else "Fair" if ece < 0.15 else "Poor" }} calibration</p>
                     {% endif %}
                 </div>
@@ -1032,6 +1050,60 @@
                     this.style.height = '500px';
                 };
             });
+            
+            // Initialize responsive Plotly plots
+            initializeResponsivePlots();
+        });
+        
+        // Function to make Plotly plots responsive
+        function initializeResponsivePlots() {
+            // Wait for Plotly to be available
+            if (typeof Plotly !== 'undefined') {
+                // Find all Plotly plot containers
+                const plotContainers = document.querySelectorAll('.viz-content');
+                
+                plotContainers.forEach(container => {
+                    // Look for Plotly plots within the container
+                    const plotDivs = container.querySelectorAll('.plotly-graph-div');
+                    
+                    plotDivs.forEach(plotDiv => {
+                        // Make the plot responsive
+                        Plotly.relayout(plotDiv, {
+                            'autosize': true,
+                            'width': undefined,
+                            'height': undefined
+                        });
+                        
+                        // Add resize observer for container size changes
+                        const resizeObserver = new ResizeObserver(() => {
+                            Plotly.relayout(plotDiv, {
+                                'autosize': true,
+                                'width': undefined,
+                                'height': undefined
+                            });
+                        });
+                        
+                        resizeObserver.observe(container);
+                    });
+                });
+            } else {
+                // If Plotly isn't loaded yet, wait for it
+                setTimeout(initializeResponsivePlots, 100);
+            }
+        }
+        
+        // Handle window resize events
+        window.addEventListener('resize', function() {
+            if (typeof Plotly !== 'undefined') {
+                const plotDivs = document.querySelectorAll('.plotly-graph-div');
+                plotDivs.forEach(plotDiv => {
+                    Plotly.relayout(plotDiv, {
+                        'autosize': true,
+                        'width': undefined,
+                        'height': undefined
+                    });
+                });
+            }
         });
     </script>
 </body>

@@ -93,6 +93,50 @@ def generate_comparison_report(
     model1_plots = _load_individual_model_plots(base_dir, 'model1_individual')
     model2_plots = _load_individual_model_plots(base_dir, 'model2_individual')
     
+    # Load clinical metrics for individual models
+    model1_clinical_metrics = {}
+    model2_clinical_metrics = {}
+    
+    try:
+        # Load clinical metrics for Model 1
+        model1_clinical_file = base_dir / 'model1_individual' / 'clinical_metrics.json'
+        if model1_clinical_file.exists():
+            with open(model1_clinical_file, 'r') as f:
+                model1_clinical_metrics = json.load(f)
+                logger.info(f"Loaded clinical metrics for Model 1: {len(model1_clinical_metrics)} thresholds")
+        else:
+            logger.warning(f"Clinical metrics file not found: {model1_clinical_file}")
+        
+        # Load clinical metrics for Model 2
+        model2_clinical_file = base_dir / 'model2_individual' / 'clinical_metrics.json'
+        if model2_clinical_file.exists():
+            with open(model2_clinical_file, 'r') as f:
+                model2_clinical_metrics = json.load(f)
+                logger.info(f"Loaded clinical metrics for Model 2: {len(model2_clinical_metrics)} thresholds")
+        else:
+            logger.warning(f"Clinical metrics file not found: {model2_clinical_file}")
+        
+        # Load metrics summary for additional calibration metrics
+        model1_metrics_file = base_dir / 'model1_individual' / 'metrics_summary.json'
+        model2_metrics_file = base_dir / 'model2_individual' / 'metrics_summary.json'
+        
+        if model1_metrics_file.exists():
+            with open(model1_metrics_file, 'r') as f:
+                model1_metrics_summary = json.load(f)
+                logger.info(f"Loaded metrics summary for Model 1")
+        else:
+            logger.warning(f"Metrics summary file not found: {model1_metrics_file}")
+            
+        if model2_metrics_file.exists():
+            with open(model2_metrics_file, 'r') as f:
+                model2_metrics_summary = json.load(f)
+                logger.info(f"Loaded metrics summary for Model 2")
+        else:
+            logger.warning(f"Metrics summary file not found: {model2_metrics_file}")
+                
+    except Exception as e:
+        logger.warning(f"Failed to load clinical metrics or metrics summary: {e}")
+    
     # Comparison plots (from comparison analysis plots directory)
     # The plots directory is also at the parent level
     comparison_plots = _load_comparison_plots(base_dir, plot_paths)
@@ -111,6 +155,14 @@ def generate_comparison_report(
         # Individual model plots
         'model1_plots': model1_plots,
         'model2_plots': model2_plots,
+        
+        # Clinical metrics
+        'model1_clinical_metrics': model1_clinical_metrics,
+        'model2_clinical_metrics': model2_clinical_metrics,
+        
+        # Metrics summary for additional calibration metrics
+        'model1_metrics_summary': model1_metrics_summary,
+        'model2_metrics_summary': model2_metrics_summary,
         
         # Comparison plots
         **comparison_plots,
@@ -182,10 +234,14 @@ def _load_individual_model_plots(output_dir: Path, model_name: str) -> Dict[str,
         
         for plot_key, filename in subplot_files.items():
             file_path = plots_subdir / filename
+            logger.info(f"Looking for {plot_key} at {file_path}")
             if file_path.exists():
-                plots[plot_key] = _read_plot_file(file_path)
+                content = _read_plot_file(file_path)
+                plots[plot_key] = content
+                logger.info(f"Loaded {plot_key}: {len(content)} characters")
             else:
                 plots[plot_key] = ''
+                logger.info(f"Missing {plot_key}: {file_path} does not exist")
     
     logger.info(f"Loaded {len([v for v in plots.values() if v])} plots for {model_name}")
     return plots
@@ -255,6 +311,37 @@ def generate_comparison_report_simple(
     env = _create_jinja_env(template_dir)
     template = env.get_template('comparison_report.html.j2')
     
+    # Load clinical metrics for individual models
+    model1_clinical_metrics = {}
+    model2_clinical_metrics = {}
+    
+    try:
+        # Load clinical metrics for Model 1
+        # The output_path is in comparison_analysis, so we need to go up one level
+        base_dir = output_path.parent.parent if output_path.parent.name == 'comparison_analysis' else output_path.parent
+        model1_clinical_file = base_dir / 'model1_individual' / 'clinical_metrics.json'
+        if model1_clinical_file.exists():
+            with open(model1_clinical_file, 'r') as f:
+                model1_clinical_metrics = json.load(f)
+                logger.info(f"Loaded clinical metrics for Model 1: {len(model1_clinical_metrics)} thresholds")
+        else:
+            logger.warning(f"Clinical metrics file not found: {model1_clinical_file}")
+        
+        # Load clinical metrics for Model 2
+        model2_clinical_file = base_dir / 'model2_individual' / 'clinical_metrics.json'
+        if model2_clinical_file.exists():
+            with open(model2_clinical_file, 'r') as f:
+                model2_clinical_metrics = json.load(f)
+                logger.info(f"Loaded clinical metrics for Model 2: {len(model2_clinical_metrics)} thresholds")
+        else:
+            logger.warning(f"Clinical metrics file not found: {model2_clinical_file}")
+                
+    except Exception as e:
+        logger.warning(f"Failed to load clinical metrics: {e}")
+        logger.warning(f"Output path: {output_path}")
+        logger.warning(f"Output path parent: {output_path.parent}")
+        logger.warning(f"Base dir: {base_dir if 'base_dir' in locals() else 'Not defined'}")
+    
     # Minimal context for testing
     context = {
         'comparison_results': comparison_results,
@@ -266,6 +353,8 @@ def generate_comparison_report_simple(
         'statistical_tests': comparison_results.statistical_tests or {},
         'model1_plots': {},
         'model2_plots': {},
+        'model1_clinical_metrics': model1_clinical_metrics,
+        'model2_clinical_metrics': model2_clinical_metrics,
         'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M'),
     }
     

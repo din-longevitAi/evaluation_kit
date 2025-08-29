@@ -204,20 +204,8 @@ class EvaluationPipeline:
                 except Exception as e:
                     logger.warning(f"Threshold heatmap generation skipped: {e}")
 
-                # Clinical impact heatmap (if clinical metrics exist)
-                try:
-                    clin_path = self.config.output_dir / 'clinical_metrics.json'
-                    if clin_path.exists():
-                        clinical_metrics = json.loads(clin_path.read_text())
-                        clin_fig = create_clinical_impact_heatmap(
-                            clinical_metrics=clinical_metrics,
-                            model_name=results.metadata.name,
-                        )
-                        clin_hm_path = plots_dir / 'clinical_heatmap.html'
-                        clin_fig.write_html(str(clin_hm_path))
-                        logger.info(f"Clinical heatmap saved to {clin_hm_path}")
-                except Exception as e:
-                    logger.warning(f"Clinical heatmap generation skipped: {e}")
+                # Note: Clinical impact heatmap is generated in save_results() 
+                # after clinical_metrics.json is created
 
                 # Risk stratification performance plot
                 try:
@@ -425,6 +413,21 @@ class EvaluationPipeline:
                 except Exception as e:
                     logger.warning(f"Could not augment metrics_summary.json with clinical metrics: {e}")
                 logger.info("Clinical metrics saved to clinical_metrics.json")
+                
+                # Generate clinical impact heatmap now that clinical_metrics.json exists
+                try:
+                    from visualization import create_clinical_impact_heatmap, ensure_plots_directory
+                    plots_dir = ensure_plots_directory(output_dir)
+                    
+                    clin_fig = create_clinical_impact_heatmap(
+                        clinical_metrics=clinical,
+                        model_name=results.metadata.name,
+                    )
+                    clin_hm_path = plots_dir / 'clinical_heatmap.html'
+                    clin_fig.write_html(str(clin_hm_path))
+                    logger.info(f"Clinical heatmap saved to {clin_hm_path}")
+                except Exception as e:
+                    logger.warning(f"Clinical heatmap generation skipped: {e}")
             except Exception as e:
                 logger.warning(f"Clinical metrics calculation skipped: {e}")
         

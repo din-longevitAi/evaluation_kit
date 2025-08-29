@@ -76,6 +76,7 @@ PLOT_CONFIG = {
     'displayModeBar': True,
     'displaylogo': False,
     'modeBarButtonsToRemove': ['pan2d', 'lasso2d', 'select2d', 'autoScale2d'],
+    'responsive': True,  # Enable responsive behavior
     'toImageButtonOptions': {
         'format': 'png',
         'filename': 'plot',
@@ -131,7 +132,9 @@ def apply_standard_layout(fig, title="", plot_type="default"):
         'height': height,
         'paper_bgcolor': 'white',
         'plot_bgcolor': 'white',
-        'template': None
+        'template': None,
+        'autosize': True,  # Enable responsive sizing
+        'uirevision': True  # Maintain zoom/pan state during resize
     }
     
     # Adjust margins based on plot type and subplot status
@@ -1021,6 +1024,23 @@ def plot_clinical_decision_impact(
     save_png: bool = True,
 ) -> Path:
     """Plot clinical outcomes per 1000 patients at different thresholds."""
+    # Add debugging
+    logger.info(f"plot_clinical_decision_impact called with confusion_df shape: {confusion_df.shape}")
+    logger.info(f"confusion_df columns: {list(confusion_df.columns)}")
+    logger.info(f"confusion_df head: {confusion_df.head()}")
+    logger.info(f"prevalence: {prevalence}")
+    
+    # Check if we have the required data
+    if confusion_df.empty:
+        logger.warning("confusion_df is empty, cannot create clinical decision impact plot")
+        return None
+    
+    required_columns = ['threshold', 'sensitivity', 'specificity']
+    missing_columns = [col for col in required_columns if col not in confusion_df.columns]
+    if missing_columns:
+        logger.warning(f"Missing required columns: {missing_columns}")
+        return None
+    
     # Calculate outcomes per 1000
     n_per_1000 = 1000
     

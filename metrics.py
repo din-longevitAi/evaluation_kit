@@ -204,11 +204,18 @@ class MetricsCalculator:
         net_benefit_none = []
         
         for threshold in thresholds:
-            # Skip extreme thresholds to avoid division issues
-            if threshold <= 0 or threshold >= 1:
-                net_benefit_model.append(np.nan)
-                net_benefit_all.append(np.nan)
-                net_benefit_none.append(0)
+            # Handle extreme thresholds with well-defined values
+            if threshold <= 0:
+                # threshold = 0: treat everyone (all positive predictions)
+                net_benefit_model.append(prevalence)  # All cases caught, no false positives penalty
+                net_benefit_all.append(prevalence)     # Same as treat all
+                net_benefit_none.append(0.0)
+                continue
+            elif threshold >= 1:
+                # threshold = 1: treat no one (all negative predictions)
+                net_benefit_model.append(0.0)  # No benefit from never treating
+                net_benefit_all.append(float('-inf'))  # Infinite harm from treating everyone when threshold is 1
+                net_benefit_none.append(0.0)   # No treatment = no benefit
                 continue
             
             # Calculate metrics for model

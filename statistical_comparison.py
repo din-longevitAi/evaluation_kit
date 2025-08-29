@@ -17,6 +17,7 @@ import pandas as pd
 from scipy import stats
 from sklearn.metrics import roc_auc_score, roc_curve
 from sklearn.utils import resample
+from numpy.linalg import LinAlgError
 
 from config import StatisticalTestResult, EvaluationResults, CalibrationResults
 
@@ -404,9 +405,9 @@ class StatisticalComparisonAnalyzer:
                 interpretation = f"No substantial difference in clinical utility (mean difference: {mean_difference:+.4f})"
             
             return StatisticalTestResult(
-                test_name="Net Benefit Comparison (Decision Curve Analysis)",
+                test_name="Net Benefit Comparison (Clinical Threshold)",
                 test_statistic=integrated_difference,
-                p_value=None,  # No formal p-value for this heuristic approach
+                p_value=None,  # Clinical threshold-based test, not formal statistical test
                 effect_size=abs_mean_diff,
                 confidence_interval={
                     "mean_difference": mean_difference,
@@ -482,9 +483,9 @@ class StatisticalComparisonAnalyzer:
                 interpretation = "No substantial differences in calibration parameters"
             
             return StatisticalTestResult(
-                test_name="Calibration Parameter Comparison",
+                test_name="Calibration Parameter Comparison (Clinical Threshold)",
                 test_statistic=effect_size,
-                p_value=None,  # Would need proper statistical test
+                p_value=None,  # Clinical threshold-based test, not formal statistical test
                 effect_size=effect_size,
                 confidence_interval={
                     "intercept_diff": intercept_diff,
@@ -609,8 +610,22 @@ class StatisticalComparisonAnalyzer:
         auc2 = roc_auc_score(y_true, y_pred2)
         auc_diff = auc2 - auc1
         
-        # Standard error of the difference
-        se_diff = np.sqrt(S[0, 0] / n_pos + S[1, 1] / n_neg)
+        # Standard error of the difference with regularization for numerical stability
+        try:
+            # Check for potential numerical issues
+            if S.shape == (2, 2):
+                var_term = S[0, 0] / n_pos + S[1, 1] / n_neg
+                # Add small regularization if variance is too small
+                if var_term < 1e-16:
+                    var_term = 1e-16
+                se_diff = np.sqrt(var_term)
+            else:
+                # Fallback for edge cases
+                se_diff = abs(auc_diff) / 1.96 if auc_diff != 0 else 1e-6
+        except (LinAlgError, ValueError):
+            # Handle singular covariance matrix
+            logger.warning("DeLong test: Singular covariance matrix, using fallback SE")
+            se_diff = abs(auc_diff) / 1.96 if auc_diff != 0 else 1e-6
         
         if se_diff == 0:
             # Perfect separation case

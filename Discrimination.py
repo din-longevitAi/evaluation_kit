@@ -118,9 +118,11 @@ class DiscriminationAnalyzer:
                         prec_samples.append(prec_interp)
                     if tpr_samples:
                         arr = np.vstack(tpr_samples)
-                        alpha = float(bootstrap_confidence)
-                        lo_q = (1.0 - alpha) / 2.0 * 100.0
-                        hi_q = (1.0 + alpha) / 2.0 * 100.0
+                        # CRITICAL FIX: alpha is the confidence level, not the significance level
+                        confidence = float(bootstrap_confidence)  # e.g., 0.95
+                        significance = 1.0 - confidence  # e.g., 0.05
+                        lo_q = (significance / 2.0) * 100.0  # e.g., 2.5%
+                        hi_q = (1.0 - significance / 2.0) * 100.0  # e.g., 97.5%
                         tpr_lower = np.percentile(arr, lo_q, axis=0)
                         tpr_upper = np.percentile(arr, hi_q, axis=0)
                     else:
@@ -128,9 +130,11 @@ class DiscriminationAnalyzer:
                         tpr_upper = None
                     if prec_samples:
                         arrp = np.vstack(prec_samples)
-                        alpha = float(bootstrap_confidence)
-                        lo_q = (1.0 - alpha) / 2.0 * 100.0
-                        hi_q = (1.0 + alpha) / 2.0 * 100.0
+                        # CRITICAL FIX: alpha is the confidence level, not the significance level
+                        confidence = float(bootstrap_confidence)  # e.g., 0.95
+                        significance = 1.0 - confidence  # e.g., 0.05
+                        lo_q = (significance / 2.0) * 100.0  # e.g., 2.5%
+                        hi_q = (1.0 - significance / 2.0) * 100.0  # e.g., 97.5%
                         precision_lower = np.percentile(arrp, lo_q, axis=0)
                         precision_upper = np.percentile(arrp, hi_q, axis=0)
                     else:
@@ -192,20 +196,55 @@ class DiscriminationAnalyzer:
     def _calculate_binary_auc(self, y_true: np.ndarray, y_pred: np.ndarray) -> float:
         """Calculate AUC for binary predictions.
         
-        For binary predictions, AUC is based on the confusion matrix.
+        For binary predictions, AUC represents the probability that a randomly chosen
+        positive instance is ranked higher than a randomly chosen negative instance.
+        This is calculated using the standard ROC AUC formula even for binary predictions.
         """
-        tp = np.sum((y_true == 1) & (y_pred == 1))
-        tn = np.sum((y_true == 0) & (y_pred == 0))
-        fp = np.sum((y_true == 0) & (y_pred == 1))
-        fn = np.sum((y_true == 1) & (y_pred == 0))
-        
-        tpr = tp / (tp + fn) if (tp + fn) > 0 else 0
-        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0
-        
-        # For binary predictions, AUC is the average of TPR and (1-FPR)
-        auc_score = 0.5 * (tpr + (1 - fpr))
-        
-        return float(auc_score)
+        try:
+            # Use sklearn's standard AUC calculation even for binary predictions
+            # This handles edge cases correctly and uses the proper AUC definition
+            return float(roc_auc_score(y_true, y_pred))
+        except ValueError as e:
+            # Handle edge cases (e.g., all same class)
+            logger.warning(f"Binary AUC calculation failed: {e}")
+            
+            # If only one class present, AUC is undefined (return 0.5)
+            if len(np.unique(y_true)) < 2:
+                logger.warning("Only one class present in labels, returning AUC = 0.5")
+                return 0.5
+            
+            # Fallback: calculate manually using proper AUC definition
+            # AUC is the probability that a randomly chosen positive instance
+            # has a higher score than a randomly chosen negative instance
+            # For binary predictions, we use the Wilcoxon-Mann-Whitney U statistic
+            
+            # Get positive and negative instances
+            pos_scores = y_pred[y_true == 1]
+            neg_scores = y_pred[y_true == 0]
+            
+            if len(pos_scores) == 0 or len(neg_scores) == 0:
+                logger.warning("Cannot calculate AUC: missing positive or negative class")
+                return 0.5
+            
+            # Calculate AUC using the definition: P(score_pos > score_neg)
+            # For binary predictions (0/1), this becomes the fraction of 
+            # positive predictions among true positives
+            n_pos = len(pos_scores)
+            n_neg = len(neg_scores)
+            
+            # Count concordant pairs (pos_score > neg_score)
+            concordant = 0
+            tied = 0
+            for pos_score in pos_scores:
+                for neg_score in neg_scores:
+                    if pos_score > neg_score:
+                        concordant += 1
+                    elif pos_score == neg_score:
+                        tied += 1
+            
+            # AUC = (concordant + 0.5 * tied) / (n_pos * n_neg)
+            auc_score = (concordant + 0.5 * tied) / (n_pos * n_neg)
+            return float(auc_score)
     
     def _find_optimal_thresholds(
         self,

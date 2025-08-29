@@ -155,9 +155,16 @@ class CalibrationAnalyzer:
         """
         # Remove extreme predictions to avoid numerical issues
         mask = (y_pred > 0.001) & (y_pred < 0.999)
-        if mask.sum() < 10:
-            logger.warning("Too few non-extreme predictions for calibration regression")
-            return 0.0, 1.0
+        if mask.sum() < 5:  # Relaxed from 10 to 5 for small datasets
+            logger.warning(f"Too few non-extreme predictions for calibration regression ({mask.sum()}/10 minimum)")
+            # Try with less restrictive mask
+            mask_relaxed = (y_pred > 0.0001) & (y_pred < 0.9999)
+            if mask_relaxed.sum() >= 3:
+                logger.info("Using relaxed extreme value threshold for calibration regression")
+                mask = mask_relaxed
+            else:
+                logger.warning("Insufficient data for calibration regression, using defaults")
+                return 0.0, 1.0
         
         y_true_filtered = y_true[mask]
         y_pred_filtered = y_pred[mask]
@@ -223,8 +230,12 @@ class CalibrationAnalyzer:
             if n > 0:
                 mean_pred = float(bin_data['predicted'].mean())
                 mean_obs = float(bin_data['actual'].mean())
-                # Standard error of proportion
-                se = float(np.sqrt(mean_obs * (1 - mean_obs) / n)) if n > 1 else 0.0
+                # Standard error of proportion - use proper binomial SE formula
+                # For n=1, SE = sqrt(p*(1-p)) which is valid, though CI becomes wide
+                if n >= 1 and 0 <= mean_obs <= 1:
+                    se = float(np.sqrt(mean_obs * (1 - mean_obs) / n))
+                else:
+                    se = 0.0
             else:
                 mean_pred = mean_obs = se = 0.0
             
@@ -445,8 +456,12 @@ class CalibrationAnalyzer:
             base.deciles["spiegelhalter_pvalue"] = pval
         
         # ICI (Integrated Calibration Index): mean absolute calibration error across predictions
+        # ICI should be the mean absolute difference between predicted and observed probabilities
+        # within bins, weighted by bin size - this is different from simple prediction error
         if tests.ici:
-            base.ici = float(np.mean(np.abs(y_pred - y_true)))
+            # Calculate ICI using the deciles bins for consistency
+            ici_value = self._compute_ici_from_deciles(base.deciles)
+            base.ici = float(ici_value)
         
         # Risk-stratified calibration: low/medium/high by predicted risk tertiles (or bins)
         if tests.risk_stratified:
@@ -491,6 +506,26 @@ class CalibrationAnalyzer:
         resolution = float(np.sum(weights * (obs - prevalence) ** 2))
         uncertainty = float(prevalence * (1 - prevalence))
         return reliability, resolution, uncertainty
+
+    def _compute_ici_from_deciles(self, deciles: Dict[str, List[float]]) -> float:
+        """Compute ICI (Integrated Calibration Index) from decile table.
+        
+        ICI is the mean absolute calibration error weighted by bin size.
+        This is the correct definition of ICI, not the simple mean absolute error.
+        
+        ICI = sum_i (n_i/N) * |obs_i - pred_i|
+        """
+        n = np.asarray(deciles.get('n', []), dtype=float)
+        pred = np.asarray(deciles.get('mean_predicted', []), dtype=float)
+        obs = np.asarray(deciles.get('mean_observed', []), dtype=float)
+        
+        if len(n) == 0 or n.sum() == 0:
+            return 0.0
+            
+        weights = n / n.sum()
+        abs_err = np.abs(obs - pred)
+        ici = float(np.sum(weights * abs_err))
+        return ici
 
     def _risk_stratified_summary(self, y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, Dict[str, float]]:
         """Summarize calibration within risk strata: low/medium/high tertiles by prediction."""
