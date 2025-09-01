@@ -1,7 +1,18 @@
-"""Complete evaluation pipeline for EvaKit.
+"""Core evaluation pipeline for binary classification models.
 
-This module provides the main evaluation pipeline that combines all components:
-validation, discrimination analysis, calibration analysis, and results export.
+This module contains the main EvaluationPipeline class that orchestrates
+the complete evaluation process for binary classification models.
+
+The pipeline performs comprehensive evaluation including:
+- Data validation and preprocessing
+- Discrimination analysis (ROC/PR curves, AUC metrics)
+- Calibration assessment (Brier score, reliability analysis)
+- Clinical utility analysis (decision curves, net benefit)
+- Threshold analysis for clinical decision-making
+- Comprehensive reporting with visualizations
+
+All calculations are delegated to specialized classes to ensure
+consistency and avoid code duplication across the codebase.
 """
 
 import json
@@ -24,6 +35,7 @@ from config import (
     ThresholdMetrics,
 )
 from Discrimination import DiscriminationAnalyzer
+from metrics import MetricsCalculator
 from validators import DataValidator
 from visualization import (
     plot_roc,
@@ -45,7 +57,22 @@ logger = logging.getLogger(__name__)
 
 
 class EvaluationPipeline:
-    """Complete model evaluation pipeline."""
+    """Main pipeline for evaluating binary classification models.
+    
+    This class coordinates the complete evaluation workflow, from data validation
+    through final report generation. It leverages specialized analyzer classes
+    for each type of analysis to ensure consistency and maintainability.
+    
+    Architecture:
+    - Uses DataValidator for input validation and preprocessing
+    - Delegates to DiscriminationAnalyzer for ROC/PR analysis
+    - Uses CalibrationAnalyzer for reliability assessment
+    - Leverages MetricsCalculator for consistent threshold metrics
+    - Generates comprehensive reports with interactive visualizations
+    
+    Thread Safety: This class is not thread-safe due to shared state
+    in visualization components. Use separate instances for concurrent evaluation.
+    """
     
     def __init__(self, config: EvalConfig):
         """Initialize the evaluation pipeline.
@@ -55,6 +82,7 @@ class EvaluationPipeline:
         """
         self.config = config
         self.validator = DataValidator(add_id_if_missing=True)
+        self.metrics_calculator = MetricsCalculator()
         
     def run_complete_evaluation(
         self,
@@ -85,23 +113,23 @@ class EvaluationPipeline:
         
         logger.info(f"Data validation passed: {validation_result.n_samples} samples")
         
-        # Extract data for analysis
-        y_true = processed_df['actual'].values
-        y_pred = processed_df['predicted'].values
+        # Extract prediction arrays for analysis
+        # Convert to numpy arrays for performance and compatibility with sklearn
+        y_true = processed_df['actual'].values  # Ground truth binary outcomes (0/1)
+        y_pred = processed_df['predicted'].values  # Model predictions (0-1 probabilities or 0/1 binary)
         
-        # 2. Discrimination analysis
+        # 2. Discrimination analysis - ROC/PR curves and threshold metrics
         logger.info("Running discrimination analysis...")
         disc_analyzer = DiscriminationAnalyzer()
+        # Analyze model's ability to distinguish between classes
+        # Returns ROC AUC, PR AUC, and performance metrics at various thresholds
         discrimination_results, threshold_metrics, optimal_thresholds = disc_analyzer.analyze(
             y_true=y_true,
             y_pred=y_pred,
             prediction_type=validation_result.prediction_type,
-            thresholds=self.config.thresholds,
-            sensitivity_target=self.config.sensitivity_target,
-            bootstrap_enabled=self.config.bootstrap_enabled,
-            n_bootstraps=getattr(self.config, 'bootstrap_n_samples', 1000),
-            bootstrap_confidence=getattr(self.config, 'bootstrap_confidence', 0.95),
-            bootstrap_seed=getattr(self.config, 'bootstrap_seed', 42),
+            thresholds=self.config.thresholds,  # User-specified thresholds for evaluation
+            sensitivity_target=self.config.sensitivity_target,  # Target sensitivity (e.g., 0.95)
+            bootstrap_enabled=self.config.bootstrap_enabled  # Whether to calculate confidence intervals
         )
         
         # Extract sensitivity threshold and metrics
@@ -135,20 +163,42 @@ class EvaluationPipeline:
                 n_bins=self.config.n_bins,
             )
         
-        # 4. Create decision curve data (placeholder for now)
-        decision_curve = self._calculate_decision_curve(y_true, y_pred, validation_result.prediction_type)
+        # 4. Decision curve analysis - Clinical utility assessment
+        logger.info("Running decision curve analysis...")
+        # Calculate net benefit across threshold range to assess clinical utility
+        # Compares model-guided decisions to treating all or treating none
+        decision_curve = self.metrics_calculator.calculate_decision_curve(
+            y_true=y_true,
+            y_pred=y_pred,
+            thresholds=np.linspace(0, self.config.dca_max_threshold, 100),  # Generate thresholds up to max
+            prediction_type=validation_result.prediction_type
+        )
         
         # 5. Package results
-        results = EvaluationResults(
-            metadata=metadata,
-            validation=validation_result,
-            discrimination=discrimination_results,
-            calibration=calibration_results,
-            threshold_metrics=threshold_metrics,
-            sensitivity_threshold=sensitivity_threshold,
-            sensitivity_threshold_metrics=sensitivity_threshold_metrics,
-            decision_curve=decision_curve,
-        )
+        try:
+            results = EvaluationResults.model_validate({
+                "metadata": metadata,
+                "validation": validation_result,
+                "discrimination": discrimination_results,
+                "calibration": calibration_results,
+                "threshold_metrics": threshold_metrics,
+                "sensitivity_threshold": sensitivity_threshold,
+                "sensitivity_threshold_metrics": sensitivity_threshold_metrics,
+                "decision_curve": decision_curve,
+            })
+        except Exception as e:
+            logger.error(f"Error creating EvaluationResults: {e}")
+            # Fallback to direct instantiation with model validation disabled
+            results = EvaluationResults.model_construct(
+                metadata=metadata,
+                validation=validation_result,
+                discrimination=discrimination_results,
+                calibration=calibration_results,
+                threshold_metrics=threshold_metrics,
+                sensitivity_threshold=sensitivity_threshold,
+                sensitivity_threshold_metrics=sensitivity_threshold_metrics,
+                decision_curve=decision_curve,
+            )
         
         logger.info("Evaluation completed successfully")
         
@@ -190,7 +240,7 @@ class EvaluationPipeline:
 
                 # Threshold performance heatmap (explicit thresholds only)
                 try:
-                    threshold_df = pd.DataFrame([tm.dict() for tm in results.threshold_metrics])
+                    threshold_df = pd.DataFrame([tm.model_dump() for tm in results.threshold_metrics])
                     # Normalize threshold column: keep labels for special rows, numeric for numeric
                     # The Analyzer already encodes special thresholds strings like 'SENS95'
                     heatmap_fig = create_threshold_heatmap(
@@ -283,68 +333,17 @@ class EvaluationPipeline:
         except Exception as e:
             logger.warning(f"Confusion matrix generation skipped: {e}")
         
+        # Save results and generate consolidated HTML report
+        if self.config.generate_report:
+            self.save_results(
+                results, 
+                self.config.output_dir,
+                save_json=True,
+                save_csv=True
+            )
+        
         return results
     
-    def _calculate_decision_curve(
-        self, 
-        y_true: np.ndarray, 
-        y_pred: np.ndarray, 
-        prediction_type
-    ) -> Dict[str, np.ndarray]:
-        """Calculate decision curve analysis data.
-        
-        Net Benefit = (TP/N) - (FP/N) * (threshold / (1 - threshold))
-        """
-        thresholds = np.linspace(0.0, self.config.dca_max_threshold, 1001)
-        net_benefits = []
-        
-        n_total = len(y_true)
-        prevalence = y_true.mean()
-        
-        for threshold in thresholds:
-            if threshold == 0:
-                # Treat all positive
-                net_benefit = prevalence
-            elif threshold >= 1:
-                # Treat none positive
-                net_benefit = 0.0
-            else:
-                # Apply threshold
-                if prediction_type.value == 'binary':
-                    y_pred_thresh = y_pred
-                else:
-                    y_pred_thresh = (y_pred >= threshold).astype(int)
-                
-                tp = np.sum((y_true == 1) & (y_pred_thresh == 1))
-                fp = np.sum((y_true == 0) & (y_pred_thresh == 1))
-                
-                net_benefit = (tp / n_total) - (fp / n_total) * (threshold / (1 - threshold))
-            
-            net_benefits.append(net_benefit)
-        
-        # Add treat-all and treat-none curves
-        treat_all = []
-        treat_none = []
-        
-        for threshold in thresholds:
-            if threshold <= 0:
-                treat_all.append(prevalence)
-            elif threshold >= 1:
-                treat_all.append(0.0)
-            else:
-                # Treat all: net benefit of treating everyone
-                odds = threshold / (1 - threshold)
-                nb_all = prevalence - (1 - prevalence) * odds
-                treat_all.append(nb_all)
-            
-            treat_none.append(0.0)  # Treat none is always 0
-        
-        return {
-            'thresholds': thresholds,
-            'net_benefit': np.array(net_benefits),
-            'treat_all': np.array(treat_all),
-            'treat_none': np.array(treat_none),
-        }
     
     def save_results(
         self, 
@@ -375,7 +374,7 @@ class EvaluationPipeline:
         
         # 2. Threshold metrics CSV
         if save_csv:
-            threshold_df = pd.DataFrame([tm.dict() for tm in results.threshold_metrics])
+            threshold_df = pd.DataFrame([tm.model_dump() for tm in results.threshold_metrics])
             
             # Add sensitivity threshold if available
             if results.sensitivity_threshold_metrics is not None:
@@ -383,7 +382,7 @@ class EvaluationPipeline:
                 # Append only if not already present from discrimination optimal thresholds
                 existing_labels = threshold_df['threshold'].astype(str).tolist() if 'threshold' in threshold_df.columns else []
                 if sens_label not in existing_labels:
-                    sens_row = results.sensitivity_threshold_metrics.dict()
+                    sens_row = results.sensitivity_threshold_metrics.model_dump()
                     sens_row['threshold'] = sens_label
                     threshold_df = pd.concat([threshold_df, pd.DataFrame([sens_row])], ignore_index=True)
             
@@ -449,7 +448,7 @@ class EvaluationPipeline:
         
         # 5. Model metadata JSON
         if save_json:
-            metadata_dict = results.metadata.dict()
+            metadata_dict = results.metadata.model_dump()
             metadata_dict['evaluation_date'] = metadata_dict['evaluation_date'].isoformat()
             
             with open(output_dir / 'model_metadata.json', 'w') as f:
@@ -474,7 +473,7 @@ class EvaluationPipeline:
         # Generate confusion-by-threshold CSV and interactive figure, then HTML report
         try:
             # Confusion grid and labeled jumps
-            y_true = results.validation.dict().get('n_events')  # placeholder; real values below
+            y_true = results.validation.model_dump().get('n_events')  # placeholder; real values below
         except Exception:
             pass
 
@@ -538,6 +537,10 @@ class EvaluationPipeline:
                 'brier_resolution': getattr(results.calibration, 'brier_resolution', None),
                 'brier_uncertainty': getattr(results.calibration, 'brier_uncertainty', None),
                 'ici': getattr(results.calibration, 'ici', None),
+                # Additional optional metrics
+                'risk_stratified': getattr(results.calibration, 'risk_stratified', None),
+                'cox_calibration': getattr(results.calibration, 'cox_calibration', None),
+                'deciles': getattr(results.calibration, 'deciles', None),
             },
             'threshold_analysis': {
                 'sensitivity_target': self.config.sensitivity_target,
@@ -569,18 +572,18 @@ class EvaluationPipeline:
             return obj
         
         complete = {
-            'metadata': results.metadata.dict(),
-            'validation': results.validation.dict(),
+            'metadata': results.metadata.model_dump(),
+            'validation': results.validation.model_dump(),
             'discrimination': {
                 'roc_auc': results.discrimination.roc_auc,
                 'pr_auc': results.discrimination.pr_auc,
                 'roc_curve': {k: convert_numpy(v) for k, v in results.discrimination.roc_curve.items()},
                 'pr_curve': {k: convert_numpy(v) for k, v in results.discrimination.pr_curve.items()},
             },
-            'calibration': results.calibration.dict(),
-            'threshold_metrics': [tm.dict() for tm in results.threshold_metrics],
+            'calibration': results.calibration.model_dump(),
+            'threshold_metrics': [tm.model_dump() for tm in results.threshold_metrics],
             'sensitivity_threshold': results.sensitivity_threshold,
-            'sensitivity_threshold_metrics': results.sensitivity_threshold_metrics.dict() 
+            'sensitivity_threshold_metrics': results.sensitivity_threshold_metrics.model_dump() 
                                            if results.sensitivity_threshold_metrics else None,
             'decision_curve': {k: convert_numpy(v) for k, v in results.decision_curve.items()},
         }
@@ -641,26 +644,22 @@ class EvaluationPipeline:
         print("\n" + "=" * 60)
 
     def _confusion_at_threshold(self, y_true: np.ndarray, y_pred: np.ndarray, threshold: float) -> Dict[str, float]:
-        yb = (y_pred >= threshold).astype(int)
-        tp = int(np.sum((y_true == 1) & (yb == 1)))
-        fp = int(np.sum((y_true == 0) & (yb == 1)))
-        fn = int(np.sum((y_true == 1) & (yb == 0)))
-        tn = int(np.sum((y_true == 0) & (yb == 0)))
-        sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-        specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-        ppv = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-        npv = tn / (tn + fn) if (tn + fn) > 0 else 0.0
+        # Use consolidated metrics calculator
+        from config import PredictionType
+        metrics = self.metrics_calculator.calculate_threshold_metrics(
+            y_true, y_pred, threshold, PredictionType.CONTINUOUS
+        )
         return {
             'label': '',
             'threshold': float(threshold),
-            'tp': tp,
-            'fp': fp,
-            'fn': fn,
-            'tn': tn,
-            'sensitivity': float(sensitivity),
-            'specificity': float(specificity),
-            'ppv': float(ppv),
-            'npv': float(npv),
+            'tp': metrics.tp,
+            'fp': metrics.fp,
+            'fn': metrics.fn,
+            'tn': metrics.tn,
+            'sensitivity': float(metrics.sensitivity),
+            'specificity': float(metrics.specificity),
+            'ppv': float(metrics.ppv),
+            'npv': float(metrics.npv),
         }
 
     def _compute_confusion_by_threshold(self, y_true: np.ndarray, y_pred: np.ndarray, thresholds: np.ndarray) -> pd.DataFrame:

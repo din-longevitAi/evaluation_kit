@@ -2,6 +2,16 @@
 
 This module provides the ComparisonPipeline class that orchestrates the comparison
 of two binary classification models by leveraging the existing EvaluationPipeline.
+
+Key Features:
+- Statistical significance testing (DeLong test for AUC, McNemar for predictions)
+- Performance difference quantification with confidence intervals
+- Clinical significance assessment and interpretation
+- Comprehensive comparison visualizations and reports
+- Support for both dual-file and multi-model file formats
+
+The pipeline ensures rigorous statistical comparison while reusing all existing
+evaluation logic to maintain consistency and avoid code duplication.
 """
 
 import json
@@ -35,19 +45,38 @@ class ComparisonPipeline:
     This class orchestrates the comparison of two models by:
     1. Running individual evaluations using the existing EvaluationPipeline
     2. Computing performance differences between models
-    3. Generating comparison-specific outputs and summaries
-    4. Saving comprehensive comparison results
+    3. Running statistical significance tests (DeLong, McNemar)
+    4. Generating comparison-specific visualizations and summaries
+    5. Saving comprehensive comparison results
     
-    The pipeline reuses all existing evaluation logic to ensure consistency
-    and avoid code duplication.
+    Architecture Design:
+    - Delegates individual evaluations to EvaluationPipeline for consistency
+    - Uses StatisticalComparisonAnalyzer for rigorous significance testing
+    - Generates specialized comparison visualizations (side-by-side, difference plots)
+    - Creates comprehensive comparison reports with clinical interpretation
+    
+    Supported Formats:
+    - Dual files: Two separate CSV files with same structure
+    - Multi-model file: Single CSV with 'model_name' column identifying model source
+    
+    Statistical Methods:
+    - DeLong test for comparing AUC values with proper correlation handling
+    - McNemar test for comparing prediction agreement
+    - Bootstrap confidence intervals for performance differences
     """
     
     def __init__(self, config: EvalConfig, enable_statistical_tests: bool = True):
         """Initialize the comparison pipeline.
         
+        Sets up the pipeline with shared configuration and initializes
+        the statistical comparison analyzer for significance testing.
+        
         Args:
             config: Configuration for the evaluation (shared by both models)
+                   Contains thresholds, bootstrap settings, calibration tests, etc.
             enable_statistical_tests: Whether to run statistical significance tests
+                                    (DeLong, McNemar). Set to False for faster execution
+                                    when only descriptive comparison is needed.
         """
         self.config = config
         self.enable_statistical_tests = enable_statistical_tests
@@ -67,6 +96,10 @@ class ComparisonPipeline:
         comparison_metadata: Optional[ComparisonMetadata] = None
     ) -> ComparisonResults:
         """Compare two models using separate prediction files.
+        
+        This method handles the most common comparison scenario where each model's
+        predictions are stored in separate CSV files. Both files must have the same
+        structure and represent predictions on the same dataset for valid comparison.
         
         Args:
             model1_file: Path to first model's predictions CSV
@@ -190,6 +223,11 @@ class ComparisonPipeline:
         comparison_metadata: Optional[ComparisonMetadata] = None
     ) -> ComparisonResults:
         """Compare two models using a single file with model_name column.
+        
+        This method handles comparison when both models' predictions are stored
+        in a single CSV file, differentiated by a 'model_name' column. This format
+        is common in model comparison studies and ensures predictions are on
+        identical samples.
         
         Args:
             multi_model_file: Path to CSV with model_name column

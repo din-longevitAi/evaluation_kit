@@ -467,6 +467,11 @@ class CalibrationAnalyzer:
         if tests.risk_stratified:
             base.risk_stratified = self._risk_stratified_summary(y_true, y_pred)
         
+        # Cox Calibration test: assess calibration using regression approach
+        if tests.cox_calibration:
+            cox_results = self._cox_calibration_test(y_true, y_pred)
+            base.cox_calibration = cox_results
+        
         return base
     
     # ---- Helpers for extended metrics ----
@@ -544,3 +549,104 @@ class CalibrationAnalyzer:
             mo = float(np.mean(y_true[mask]))
             out[name] = {'n': int(np.sum(mask)), 'mean_predicted': mp, 'mean_observed': mo}
         return out
+
+    def _cox_calibration_test(self, y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, float]:
+        """Cox Calibration test using logistic regression.
+        
+        Tests calibration by fitting: logit(P(Y=1)) = α + β * logit(predicted_prob)
+        Well-calibrated model should have α ≈ 0 and β ≈ 1.
+        
+        Returns:
+            Dictionary with intercept, slope, their std errors, p-values, and overall test
+        """
+        try:
+            from scipy.stats import chi2
+            from sklearn.linear_model import LogisticRegression
+            import warnings
+            
+            # Handle edge cases
+            y_pred_clipped = np.clip(y_pred, 1e-15, 1 - 1e-15)  # Avoid log(0) and log(inf)
+            
+            # Convert predicted probabilities to logits
+            logit_pred = np.log(y_pred_clipped / (1 - y_pred_clipped))
+            
+            # Fit logistic regression: logit(P(Y=1)) = α + β * logit(predicted_prob)
+            X = logit_pred.reshape(-1, 1)
+            
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                model = LogisticRegression(fit_intercept=True, solver='lbfgs', max_iter=1000)
+                model.fit(X, y_true)
+            
+            intercept = float(model.intercept_[0])
+            slope = float(model.coef_[0][0])
+            
+            # Compute standard errors using Fisher information approximation
+            # For logistic regression: Var(β) ≈ (X'WX)^(-1) where W = diag(p_i(1-p_i))
+            pred_probs = model.predict_proba(X)[:, 1]
+            weights = pred_probs * (1 - pred_probs)
+            
+            # Design matrix with intercept
+            X_design = np.column_stack([np.ones(len(X)), X.flatten()])
+            
+            # Weighted information matrix
+            W = np.diag(weights)
+            try:
+                fisher_info = X_design.T @ W @ X_design
+                covariance = np.linalg.inv(fisher_info)
+                intercept_se = float(np.sqrt(covariance[0, 0]))
+                slope_se = float(np.sqrt(covariance[1, 1]))
+            except np.linalg.LinAlgError:
+                # Fallback if matrix is singular
+                intercept_se = float('nan')
+                slope_se = float('nan')
+            
+            # Individual coefficient p-values (Wald tests)
+            if not np.isnan(intercept_se) and intercept_se > 0:
+                intercept_z = intercept / intercept_se
+                intercept_pvalue = float(2 * (1 - chi2.cdf(intercept_z**2, df=1)))
+            else:
+                intercept_pvalue = float('nan')
+                
+            if not np.isnan(slope_se) and slope_se > 0:
+                slope_z = (slope - 1) / slope_se  # Test H0: β = 1
+                slope_pvalue = float(2 * (1 - chi2.cdf(slope_z**2, df=1)))
+            else:
+                slope_pvalue = float('nan')
+            
+            # Overall calibration test: H0: α=0 AND β=1
+            if not np.isnan(intercept_se) and not np.isnan(slope_se):
+                # Joint test using Wald statistic
+                deviation = np.array([intercept, slope - 1])
+                cov_sub = covariance[:2, :2]  # Covariance of intercept and slope
+                try:
+                    wald_stat = deviation.T @ np.linalg.inv(cov_sub) @ deviation
+                    overall_pvalue = float(1 - chi2.cdf(wald_stat, df=2))
+                except np.linalg.LinAlgError:
+                    overall_pvalue = float('nan')
+            else:
+                overall_pvalue = float('nan')
+            
+            return {
+                'intercept': intercept,
+                'intercept_se': intercept_se,
+                'intercept_pvalue': intercept_pvalue,
+                'slope': slope,
+                'slope_se': slope_se,
+                'slope_pvalue': slope_pvalue,
+                'overall_pvalue': overall_pvalue,
+                'well_calibrated': overall_pvalue > 0.05 if not np.isnan(overall_pvalue) else False
+            }
+            
+        except Exception as e:
+            # Return default values if computation fails
+            return {
+                'intercept': float('nan'),
+                'intercept_se': float('nan'),
+                'intercept_pvalue': float('nan'),
+                'slope': float('nan'),
+                'slope_se': float('nan'),
+                'slope_pvalue': float('nan'),
+                'overall_pvalue': float('nan'),
+                'well_calibrated': False
+            }

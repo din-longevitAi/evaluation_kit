@@ -12,16 +12,20 @@ import logging
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-import pandas as pd
-from sklearn.metrics import auc, precision_recall_curve, roc_auc_score, roc_curve, f1_score
+from sklearn.metrics import auc, precision_recall_curve, roc_auc_score, roc_curve
 
 from config import DiscriminationResults, PredictionType, ThresholdMetrics
+from metrics import MetricsCalculator
 
 logger = logging.getLogger(__name__)
 
 
 class DiscriminationAnalyzer:
     """Analyzes model discrimination ability per exact requirements."""
+    
+    def __init__(self):
+        """Initialize the analyzer with a metrics calculator."""
+        self.metrics_calculator = MetricsCalculator()
     
     def analyze(
         self,
@@ -154,7 +158,7 @@ class DiscriminationAnalyzer:
         )
         
         # Calculate threshold metrics for specified thresholds
-        threshold_metrics = self._calculate_threshold_metrics(
+        threshold_metrics = self.metrics_calculator.calculate_metrics_at_thresholds(
             y_true, y_pred, thresholds, prediction_type
         )
         
@@ -271,7 +275,7 @@ class DiscriminationAnalyzer:
                 'f1_optimal': 0.5,
                 'youden_optimal': 0.5,
                 'ppv_95': None,
-                'sens_95': 0.5 if self._calculate_threshold_metrics(y_true, y_pred, [0.5], prediction_type)[0].sensitivity >= sensitivity_target else None
+                'sens_95': None  # Will be determined in loop below
             }
         
         prevalence = float(np.mean(y_true))
@@ -288,31 +292,26 @@ class DiscriminationAnalyzer:
         sens_95 = None
         
         for threshold in thresholds:
-            y_pred_binary = (y_pred >= threshold).astype(int)
-            
-            tp = np.sum((y_true == 1) & (y_pred_binary == 1))
-            fp = np.sum((y_true == 0) & (y_pred_binary == 1))
-            fn = np.sum((y_true == 1) & (y_pred_binary == 0))
-            tn = np.sum((y_true == 0) & (y_pred_binary == 0))
+            # Use consolidated metrics calculator
+            metrics = self.metrics_calculator.calculate_threshold_metrics(
+                y_true, y_pred, threshold, prediction_type
+            )
             
             # Skip if no positive predictions
-            if tp + fp == 0:
+            if metrics.tp + metrics.fp == 0:
                 continue
-                
-            sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-            specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-            ppv = tp / (tp + fp) if (tp + fp) > 0 else 0.0
             
-            # Lift = PPV / prevalence
-            lift = ppv / prevalence if prevalence > 0 else 0.0
+            # Extract metrics for optimization
+            sensitivity = metrics.sensitivity
+            specificity = metrics.specificity
+            ppv = metrics.ppv
+            lift = metrics.lift
+            youden_j = metrics.youden_j
             
-            # F1 score
+            # F1 score calculation
             precision = ppv
             recall = sensitivity
             f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
-            
-            # Youden's J
-            youden_j = sensitivity + specificity - 1.0
             
             # Check for optimal thresholds
             if lift > best_lift:
@@ -328,8 +327,15 @@ class DiscriminationAnalyzer:
                 youden_optimal = threshold
             
             # PPV = 0.95 threshold (find closest)
-            if ppv_95 is None or abs(ppv - 0.95) < abs(self._get_ppv_at_threshold(y_true, y_pred, ppv_95) - 0.95):
+            if ppv_95 is None:
                 if ppv >= 0.94:  # Allow small tolerance
+                    ppv_95 = threshold
+            else:
+                # Compare current PPV to stored PPV_95 threshold
+                current_ppv_metrics = self.metrics_calculator.calculate_threshold_metrics(
+                    y_true, y_pred, ppv_95, prediction_type
+                )
+                if ppv >= 0.94 and abs(ppv - 0.95) < abs(current_ppv_metrics.ppv - 0.95):
                     ppv_95 = threshold
             
             # Sensitivity ≥ 0.95 threshold (minimal threshold with max Youden's J)
@@ -344,11 +350,10 @@ class DiscriminationAnalyzer:
             # Find best achievable sensitivity
             best_sensitivity = 0.0
             for threshold in thresholds:
-                y_pred_binary = (y_pred >= threshold).astype(int)
-                tp = np.sum((y_true == 1) & (y_pred_binary == 1))
-                fn = np.sum((y_true == 1) & (y_pred_binary == 0))
-                sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-                best_sensitivity = max(best_sensitivity, sensitivity)
+                metrics = self.metrics_calculator.calculate_threshold_metrics(
+                    y_true, y_pred, threshold, prediction_type
+                )
+                best_sensitivity = max(best_sensitivity, metrics.sensitivity)
             logger.warning(f"Best achievable sensitivity: {best_sensitivity:.3f}")
         
         if ppv_95 is None:
@@ -362,77 +367,6 @@ class DiscriminationAnalyzer:
             'sens_95': sens_95
         }
     
-    def _get_ppv_at_threshold(self, y_true: np.ndarray, y_pred: np.ndarray, threshold: Optional[float]) -> float:
-        """Helper to get PPV at a specific threshold."""
-        if threshold is None:
-            return 0.0
-        y_pred_binary = (y_pred >= threshold).astype(int)
-        tp = np.sum((y_true == 1) & (y_pred_binary == 1))
-        fp = np.sum((y_true == 0) & (y_pred_binary == 1))
-        return tp / (tp + fp) if (tp + fp) > 0 else 0.0
-    
-    def _calculate_threshold_metrics(
-        self, 
-        y_true: np.ndarray, 
-        y_pred: np.ndarray, 
-        thresholds: List[float],
-        prediction_type: PredictionType
-    ) -> List[ThresholdMetrics]:
-        """Calculate metrics at specified thresholds.
-        
-        For each threshold, calculates:
-        - Sensitivity = TP / (TP + FN)
-        - Specificity = TN / (TN + FP)  
-        - FPR = 1 − Specificity
-        - FNR = 1 − Sensitivity
-        - PPV = TP / (TP + FP)
-        - NPV = TN / (TN + FN)
-        - Lift = PPV / prevalence
-        - Youden's J = Sensitivity + Specificity − 1
-        """
-        threshold_metrics = []
-        prevalence = float(np.mean(y_true))
-        
-        for threshold in thresholds:
-            if prediction_type == PredictionType.BINARY:
-                # For binary predictions, use 0.5 as the threshold
-                y_pred_binary = y_pred
-            else:
-                y_pred_binary = (y_pred >= threshold).astype(int)
-            
-            # Calculate confusion matrix
-            tp = int(np.sum((y_true == 1) & (y_pred_binary == 1)))
-            fp = int(np.sum((y_true == 0) & (y_pred_binary == 1)))
-            fn = int(np.sum((y_true == 1) & (y_pred_binary == 0)))
-            tn = int(np.sum((y_true == 0) & (y_pred_binary == 0)))
-            
-            # Calculate metrics per exact requirements
-            sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-            specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-            fpr = 1 - specificity  # FPR = 1 − Specificity
-            fnr = 1 - sensitivity  # FNR = 1 − Sensitivity
-            ppv = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-            npv = tn / (tn + fn) if (tn + fn) > 0 else 0.0
-            lift = ppv / prevalence if prevalence > 0 else 0.0
-            youden_j = sensitivity + specificity - 1.0  # Youden's J = Sensitivity + Specificity − 1
-            
-            threshold_metrics.append(ThresholdMetrics(
-                threshold=float(threshold),
-                tp=tp,
-                fp=fp,
-                fn=fn,
-                tn=tn,
-                sensitivity=float(sensitivity),
-                specificity=float(specificity),
-                fpr=float(fpr),
-                fnr=float(fnr),
-                ppv=float(ppv),
-                npv=float(npv),
-                lift=float(lift),
-                youden_j=float(youden_j),
-            ))
-        
-        return threshold_metrics
     
     def _calculate_optimal_threshold_metrics(
         self,
@@ -455,9 +389,9 @@ class DiscriminationAnalyzer:
         
         for name, threshold in optimal_thresholds.items():
             if threshold is not None:
-                metrics = self._calculate_threshold_metrics(
-                    y_true, y_pred, [threshold], prediction_type
-                )
+                metrics = [self.metrics_calculator.calculate_threshold_metrics(
+                    y_true, y_pred, threshold, prediction_type
+                )]
                 if metrics:
                     # Update the threshold label for identification
                     metric = metrics[0]

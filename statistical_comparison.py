@@ -362,7 +362,7 @@ class StatisticalComparisonAnalyzer:
             
             # Calculate integrated net benefit difference (area between curves)
             nb_differences = nb2_interp - nb1_interp
-            integrated_difference = float(np.trapezoid(nb_differences, common_thresholds))
+            integrated_difference = float(np.trapz(nb_differences, common_thresholds))
             
             # Calculate standardized net benefit difference (mean difference)
             mean_difference = float(np.mean(nb_differences))

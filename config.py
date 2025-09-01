@@ -165,6 +165,7 @@ class CalibrationResults(BaseModel):
     brier_uncertainty: Optional[float] = None
     ici: Optional[float] = None
     risk_stratified: Optional[Dict[str, Any]] = None
+    cox_calibration: Optional[Dict[str, Any]] = None
 
 
 class DiscriminationResults(BaseModel):
@@ -181,19 +182,16 @@ class DiscriminationResults(BaseModel):
 class EvaluationResults(BaseModel):
     """Complete evaluation results."""
 
-    metadata: ModelMetadata
-    validation: DataValidationResult
-    discrimination: DiscriminationResults
-    calibration: CalibrationResults
-    threshold_metrics: List[ThresholdMetrics]
-    sensitivity_threshold: Optional[float]
-    sensitivity_threshold_metrics: Optional[ThresholdMetrics] = None
-    decision_curve: Dict[str, np.ndarray]
+    metadata: Any = Field(..., description="Model metadata")
+    validation: DataValidationResult = Field(..., description="Data validation results")
+    discrimination: DiscriminationResults = Field(..., description="Discrimination analysis results")
+    calibration: CalibrationResults = Field(..., description="Calibration analysis results")
+    threshold_metrics: List[ThresholdMetrics] = Field(..., description="Threshold-based metrics")
+    sensitivity_threshold: Optional[float] = Field(None, description="Sensitivity-based threshold")
+    sensitivity_threshold_metrics: Optional[ThresholdMetrics] = Field(None, description="Metrics at sensitivity threshold")
+    decision_curve: Dict[str, np.ndarray] = Field(..., description="Decision curve analysis data")
     
-    class Config:
-        """Pydantic config."""
-        
-        arbitrary_types_allowed = True
+    model_config = {"arbitrary_types_allowed": True, "validate_assignment": False, "extra": "allow", "from_attributes": True}
 
 
 # =============================================================================
@@ -303,7 +301,7 @@ class ComparisonResults(BaseModel):
     # Core results
     model1_results: EvaluationResults = Field(..., description="Complete results for model 1")
     model2_results: EvaluationResults = Field(..., description="Complete results for model 2")
-    comparison_metadata: ComparisonMetadata = Field(..., description="Comparison metadata")
+    comparison_metadata: Any = Field(..., description="Comparison metadata")
     
     # Statistical analysis
     statistical_tests: Dict[str, StatisticalTestResult] = Field(default_factory=dict, description="Statistical test results")

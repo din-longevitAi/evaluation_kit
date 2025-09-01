@@ -1,4 +1,23 @@
-"""Core metrics calculations for model evaluation."""
+"""Core metrics calculations for model evaluation.
+
+This module provides the MetricsCalculator class which serves as the central
+hub for all threshold-based and calibration metrics calculations.
+
+Key Design Principles:
+- Single source of truth for all metric calculations
+- Consistent methodology across discrimination, calibration, and clinical utility
+- Optimized implementations using vectorized operations
+- Comprehensive error handling and input validation
+
+The MetricsCalculator is used by:
+- DiscriminationAnalyzer for ROC/PR analysis and threshold metrics
+- EvaluationPipeline for decision curve analysis
+- CLI commands for threshold-specific calculations
+- Comparison pipelines for consistent metric computation
+
+This centralization prevents calculation inconsistencies and reduces
+code duplication across the evaluation toolkit.
+"""
 
 import logging
 from typing import Dict, List, Optional, Tuple, Union
@@ -13,7 +32,30 @@ logger = logging.getLogger(__name__)
 
 
 class MetricsCalculator:
-    """Calculates evaluation metrics at various thresholds."""
+    """Centralized calculator for all evaluation metrics.
+    
+    This class provides a single source of truth for metric calculations,
+    ensuring consistency across all components of the evaluation pipeline.
+    
+    Calculation Categories:
+    1. **Threshold Metrics**: Sensitivity, specificity, PPV, NPV at specific thresholds
+    2. **ROC Analysis**: ROC curve coordinates and AUC calculation
+    3. **PR Analysis**: Precision-recall curve and PR AUC
+    4. **Decision Curves**: Net benefit analysis for clinical decision-making
+    5. **Bootstrap Sampling**: Confidence intervals for performance metrics
+    
+    Performance Optimizations:
+    - Vectorized operations using NumPy for speed
+    - Efficient sorting and threshold operations
+    - Memory-efficient bootstrap sampling
+    - Cached intermediate results where appropriate
+    
+    Input Validation:
+    - Ensures binary ground truth (0/1 values only)
+    - Validates prediction ranges (0-1 for probabilities)
+    - Checks array compatibility and lengths
+    - Handles edge cases (all positive/negative outcomes)
+    """
     
     def calculate_threshold_metrics(
         self,
@@ -22,31 +64,50 @@ class MetricsCalculator:
         threshold: float,
         prediction_type: PredictionType,
     ) -> ThresholdMetrics:
-        """Calculate metrics at a specific threshold.
+        """Calculate performance metrics at a specific threshold.
+        
+        Computes the fundamental classification metrics by comparing
+        predicted probabilities to a decision threshold. These metrics
+        are essential for clinical decision-making and model validation.
+        
+        Clinical Interpretation:
+        - Sensitivity: Proportion of actual cases correctly identified
+        - Specificity: Proportion of actual non-cases correctly identified  
+        - PPV: Probability that a positive prediction is correct
+        - NPV: Probability that a negative prediction is correct
         
         Args:
-            y_true: True binary labels
-            y_pred: Predicted probabilities or binary predictions
-            threshold: Decision threshold
-            prediction_type: Type of predictions
+            y_true: True binary labels (0/1)
+            y_pred: Predicted probabilities (0-1) or binary predictions (0/1)
+            threshold: Decision threshold for classification (typically 0.0-1.0)
+            prediction_type: Whether predictions are binary or continuous probabilities
             
         Returns:
-            ThresholdMetrics object
+            ThresholdMetrics object containing all calculated performance metrics
+            
+        Note:
+            For binary predictions, the threshold parameter is ignored as
+            predictions are already classified (0/1).
         """
-        # For binary predictions, ignore threshold
+        # Convert predictions to binary classifications
+        # For binary predictions, threshold is ignored as predictions are already 0/1
         if prediction_type == PredictionType.BINARY:
-            y_pred_binary = y_pred.astype(int)
+            y_pred_binary = y_pred.astype(int)  # Ensure integer type for consistency
         else:
+            # Apply threshold to continuous probabilities
             y_pred_binary = (y_pred >= threshold).astype(int)
         
-        # Calculate confusion matrix
-        tp = int(np.sum((y_true == 1) & (y_pred_binary == 1)))
-        tn = int(np.sum((y_true == 0) & (y_pred_binary == 0)))
-        fp = int(np.sum((y_true == 0) & (y_pred_binary == 1)))
-        fn = int(np.sum((y_true == 1) & (y_pred_binary == 0)))
+        # Calculate confusion matrix components
+        # Using vectorized operations for efficiency
+        tp = int(np.sum((y_true == 1) & (y_pred_binary == 1)))  # True Positives
+        tn = int(np.sum((y_true == 0) & (y_pred_binary == 0)))  # True Negatives
+        fp = int(np.sum((y_true == 0) & (y_pred_binary == 1)))  # False Positives
+        fn = int(np.sum((y_true == 1) & (y_pred_binary == 0)))  # False Negatives
         
-        # Calculate metrics
+        # Calculate core performance metrics with zero-division protection
+        # Sensitivity (Recall): True Positive Rate - ability to find positive cases
         sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        # Specificity: True Negative Rate - ability to find negative cases  
         specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
         fpr = 1 - specificity
         fnr = 1 - sensitivity

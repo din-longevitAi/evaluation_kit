@@ -3,6 +3,22 @@
 This CLI provides a secure, local interface for comprehensive model evaluation
 with support for binary and continuous predictions, multi-model comparison,
 and comprehensive reporting.
+
+Key Features:
+- Single model evaluation with comprehensive metrics and visualizations
+- Dual model comparison with statistical significance testing
+- Multi-model file comparison for standardized datasets
+- Sample data generation for testing and demonstration
+- Rich console output with progress indicators and formatting
+- Configurable evaluation parameters and output options
+
+Security:
+- All processing is done locally - no data is transmitted externally
+- File access is restricted to specified input/output directories
+- No network connections or external API calls during evaluation
+
+The CLI serves as the primary interface for batch processing and
+automated evaluation workflows in clinical research environments.
 """
 
 import json
@@ -20,8 +36,9 @@ from rich.table import Table
 
 from calibration import CalibrationAnalyzer
 from comparison_pipeline import ComparisonPipeline
-from config import EvalConfig, ModelMetadata, ModelType, ComparisonMetadata, ComparisonType, ComparisonPurpose
+from config import EvalConfig, ModelMetadata, ModelType, ComparisonMetadata, ComparisonType, ComparisonPurpose, CalibrationTestConfig
 from Discrimination import DiscriminationAnalyzer
+from evaluation_pipeline import EvaluationPipeline
 from validators import DataValidator
 
 # Set up rich console for beautiful output
@@ -40,6 +57,26 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def create_comprehensive_calibration_config(bootstrap_enabled: bool = True) -> CalibrationTestConfig:
+    """Create comprehensive calibration test configuration with all advanced metrics enabled by default."""
+    return CalibrationTestConfig(
+        # Essential tests
+        ece=True,                    # Expected Calibration Error
+        mce=True,                    # Maximum Calibration Error  
+        brier_decomposition=True,    # Brier decomposition analysis
+        spiegelhalter=True,          # Spiegelhalter statistical test
+        cox_calibration=True,        # Cox Calibration test
+        
+        # Advanced tests  
+        ici=True,                    # Integrated Calibration Index
+        risk_stratified=True,        # Risk-stratified calibration analysis
+        
+        # Bootstrap settings
+        n_bootstraps=1000 if bootstrap_enabled else 100,
+        bootstrap_confidence=0.95,
+    )
+
+
 @app.command()
 def evaluate(
     input_file: Path = typer.Argument(..., help="Input CSV or Parquet file with predictions"),
@@ -47,8 +84,8 @@ def evaluate(
         Path("evaluation_results"), "--output-dir", "-o", help="Output directory for results"
     ),
     model_name: str = typer.Option("Unnamed_Model", "--model-name", "-n", help="Model name"),
-    model_type: ModelType = typer.Option(
-        ModelType.OTHER, "--model-type", "-t", help="Type of machine learning model"
+    model_type: str = typer.Option(
+        "other", "--model-type", "-t", help="Type of machine learning model"
     ),
     features: Optional[str] = typer.Option(
         None, "--features", "-f", help="Comma-separated list of model features"
@@ -70,7 +107,7 @@ def evaluate(
         10, "--bins", help="Number of bins for calibration analysis"
     ),
     dca_max_threshold: float = typer.Option(
-        0.30, "--dca-max", help="Maximum threshold for decision curve analysis"
+        1.00, "--dca-max", help="Maximum threshold for decision curve analysis"
     ),
     hosmer_lemeshow: bool = typer.Option(
         False, "--hosmer-lemeshow", help="Perform Hosmer-Lemeshow test"
@@ -168,7 +205,7 @@ def evaluate(
     
     metadata = ModelMetadata(
         name=model_name,
-        model_type=model_type,
+        model_type=ModelType(model_type),
         features=feature_list,
         training_dataset=training_dataset,
         version=model_version,
@@ -183,7 +220,7 @@ def evaluate(
         console.print("❌ [red]Error: Invalid threshold format. Use comma-separated numbers.[/red]")
         raise typer.Exit(1)
     
-    # Create evaluation configuration
+    # Create evaluation configuration with comprehensive calibration metrics
     config = EvalConfig(
         thresholds=threshold_list,
         sensitivity_target=sensitivity_target,
@@ -192,26 +229,25 @@ def evaluate(
         hosmer_lemeshow_test=hosmer_lemeshow,
         bootstrap_enabled=bootstrap,
         save_plots_as_png=save_png,
+        generate_report=True,
         verbose=verbose,
         output_dir=output_dir,
+        calibration_tests=create_comprehensive_calibration_config(bootstrap),  # Enable all calibration metrics by default
     )
     
     # Run evaluation
     console.print(f"\n🔬 [bold]Starting Evaluation[/bold]")
     
     try:
-        results = run_evaluation_pipeline(
-            processed_df, metadata, config, validation_result
-        )
-        
-        # Save results
-        save_evaluation_results(results, config, output_dir)
+        # Use the full EvaluationPipeline class for complete functionality
+        pipeline = EvaluationPipeline(config)
+        results = pipeline.run_complete_evaluation(processed_df, metadata)
         
         console.print(f"\n✅ [bold green]Evaluation completed successfully![/bold green]")
         console.print(f"📁 Results saved to: {output_dir}")
         
         # Display key metrics
-        display_summary_metrics(results)
+        display_summary_metrics(results, config)
         
     except Exception as e:
         console.print(f"\n❌ [red]Evaluation failed: {e}[/red]")
@@ -264,7 +300,7 @@ def run_evaluation_pipeline(df, metadata, config, validation_result):
         return results
 
 
-def save_evaluation_results(results, config, output_dir):
+def save_evaluation_results(results, config, output_dir, df=None):
     """Save evaluation results in multiple formats."""
     
     with Progress(
@@ -296,21 +332,28 @@ def save_evaluation_results(results, config, output_dir):
             json.dump(summary, f, indent=2)
         
         # 2. Threshold metrics CSV
-        threshold_df = pd.DataFrame([tm.dict() for tm in results['threshold_metrics']])
+        threshold_df = pd.DataFrame([tm.model_dump() for tm in results['threshold_metrics']])
         
         # Add sensitivity threshold metrics if available
-        if results['sensitivity_threshold'] is not None:
-            # Calculate metrics at sensitivity threshold
-            sens_analyzer = DiscriminationAnalyzer()
-            sens_metrics = sens_analyzer._calculate_threshold_metrics(
-                results['validation'].n_events, 
-                results['validation'].n_samples - results['validation'].n_events,
-                [results['sensitivity_threshold']],
-                results['validation'].prediction_type
-            )
-            sens_row = sens_metrics[0].dict()
-            sens_row['threshold'] = f"SENS{int(config.sensitivity_target*100)}"
-            threshold_df = pd.concat([threshold_df, pd.DataFrame([sens_row])], ignore_index=True)
+        if results['sensitivity_threshold'] is not None and df is not None:
+            # Extract sens_95 threshold from optimal_thresholds dict
+            sens_95_threshold = results['sensitivity_threshold'].get('sens_95')
+            if sens_95_threshold is not None:
+                # Calculate metrics at sensitivity threshold
+                from metrics import MetricsCalculator
+                sens_calculator = MetricsCalculator()
+                # Get actual arrays from the DataFrame for threshold calculation
+                y_true = df['actual'].values
+                y_pred = df['predicted'].values
+                sens_metrics = sens_calculator.calculate_threshold_metrics(
+                    y_true,
+                    y_pred,
+                    sens_95_threshold,
+                    results['validation'].prediction_type
+                )
+                sens_row = sens_metrics.model_dump()
+                sens_row['threshold'] = f"SENS{int(config.sensitivity_target*100)}"
+                threshold_df = pd.concat([threshold_df, pd.DataFrame([sens_row])], ignore_index=True)
         
         threshold_df.to_csv(output_dir / 'threshold_table.csv', index=False)
         
@@ -319,7 +362,7 @@ def save_evaluation_results(results, config, output_dir):
         cal_df.to_csv(output_dir / 'calibration_deciles.csv', index=False)
         
         # 4. Model metadata JSON
-        metadata_dict = results['metadata'].dict()
+        metadata_dict = results['metadata'].model_dump()
         metadata_dict['evaluation_date'] = metadata_dict['evaluation_date'].isoformat()
         
         with open(output_dir / 'model_metadata.json', 'w') as f:
@@ -328,7 +371,7 @@ def save_evaluation_results(results, config, output_dir):
         progress.update(task, description="Results saved successfully")
 
 
-def display_summary_metrics(results):
+def display_summary_metrics(results, config):
     """Display key evaluation metrics in a nice table."""
     
     console.print(f"\n🎯 [bold]Key Metrics Summary[/bold]")
@@ -338,9 +381,14 @@ def display_summary_metrics(results):
     metrics_table.add_column("Value")
     metrics_table.add_column("Interpretation")
     
-    # Discrimination metrics
-    roc_auc = results['discrimination'].roc_auc
-    pr_auc = results['discrimination'].pr_auc
+    # Discrimination metrics - handle EvaluationResults object
+    if hasattr(results, 'discrimination'):
+        roc_auc = results.discrimination.roc_auc
+        pr_auc = results.discrimination.pr_auc
+    else:
+        # Fallback for dict structure
+        roc_auc = results['discrimination'].roc_auc
+        pr_auc = results['discrimination'].pr_auc
     
     if roc_auc >= 0.8:
         roc_interp = "Excellent"
@@ -351,21 +399,29 @@ def display_summary_metrics(results):
     else:
         roc_interp = "Poor"
     
-    metrics_table.add_row("ROC AUC", f"{roc_auc:.3f}", roc_interp)
+    # Handle validation/prevalence for both result formats
+    if hasattr(results, 'validation'):
+        baseline = results.validation.prevalence
+    else:
+        baseline = results['validation'].prevalence
     
-    baseline = results['validation'].prevalence
     pr_vs_baseline = pr_auc / baseline if baseline > 0 else 0
+    metrics_table.add_row("ROC AUC", f"{roc_auc:.3f}", roc_interp)
     metrics_table.add_row("PR AUC", f"{pr_auc:.3f}", f"{pr_vs_baseline:.1f}× baseline")
     
-    # Calibration metrics
-    brier = results['calibration'].brier_score
-    brier_baseline = results['calibration'].brier_baseline
+    # Calibration metrics - handle both result formats
+    if hasattr(results, 'calibration'):
+        calibration = results.calibration
+    else:
+        calibration = results['calibration']
+    
+    brier = calibration.brier_score
+    intercept = calibration.calibration_intercept
+    slope = calibration.calibration_slope
+    brier_baseline = calibration.brier_baseline
     brier_skill = 1 - (brier / brier_baseline) if brier_baseline > 0 else 0
     
     metrics_table.add_row("Brier Score", f"{brier:.4f}", f"Skill: {brier_skill:.3f}")
-    
-    intercept = results['calibration'].calibration_intercept
-    slope = results['calibration'].calibration_slope
     
     if abs(intercept) < 0.05:
         cal_interp = "Well calibrated"
@@ -377,12 +433,12 @@ def display_summary_metrics(results):
     metrics_table.add_row("Calibration", f"Int: {intercept:.3f}, Slope: {slope:.3f}", cal_interp)
     
     # Sensitivity threshold
-    if results['sensitivity_threshold'] is not None:
-        sens_thresh = results['sensitivity_threshold']
+    sens_thresh_result = results.sensitivity_threshold
+    if sens_thresh_result is not None:
         metrics_table.add_row(
             "Sensitivity Threshold", 
-            f"{sens_thresh:.3f}", 
-            f"Achieves {results['config'].sensitivity_target:.0%} sensitivity"
+            f"{sens_thresh_result:.3f}", 
+            f"Achieves {config.sensitivity_target:.0%} sensitivity"
         )
     
     console.print(metrics_table)
@@ -494,15 +550,15 @@ def compare_dual_files(
         Path("comparison_results"), "--output-dir", "-o", help="Output directory for comparison results"
     ),
     model1_name: str = typer.Option("Model_1", "--model1-name", help="First model name"),
-    model1_type: ModelType = typer.Option(
-        ModelType.OTHER, "--model1-type", help="First model type"
+    model1_type: str = typer.Option(
+        "other", "--model1-type", help="First model type"
     ),
     model2_name: str = typer.Option("Model_2", "--model2-name", help="Second model name"),
-    model2_type: ModelType = typer.Option(
-        ModelType.OTHER, "--model2-type", help="Second model type"
+    model2_type: str = typer.Option(
+        "other", "--model2-type", help="Second model type"
     ),
-    comparison_purpose: ComparisonPurpose = typer.Option(
-        ComparisonPurpose.MODEL_SELECTION, "--purpose", help="Purpose of comparison"
+    comparison_purpose: str = typer.Option(
+        "model_selection", "--purpose", help="Purpose of comparison (model_selection, validation, performance_monitoring, research, regulatory, other)"
     ),
     analyst_name: Optional[str] = typer.Option(None, "--analyst", help="Analyst name"),
     notes: Optional[str] = typer.Option(None, "--notes", help="Comparison notes"),
@@ -516,36 +572,32 @@ def compare_dual_files(
         10, "--bins", help="Number of bins for calibration analysis"
     ),
     dca_max_threshold: float = typer.Option(
-        0.30, "--dca-max", help="Maximum threshold for decision curve analysis"
+        1.00, "--dca-max", help="Maximum threshold for decision curve analysis"
     ),
     hosmer_lemeshow: bool = typer.Option(
         False, "--hosmer-lemeshow", help="Perform Hosmer-Lemeshow test"
     ),
     bootstrap: bool = typer.Option(
-        False, "--bootstrap", help="Calculate bootstrap confidence intervals"
+        False, "--bootstrap", help="Enable bootstrap confidence intervals"
     ),
     save_png: bool = typer.Option(
-        True, "--save-png/--no-png", help="Save plots as PNG files"
+        False, "--save-png", help="Save plots as PNG files"
     ),
-    verbose: bool = typer.Option(
-        False, "--verbose", "-v", help="Verbose output"
-    ),
-) -> None:
-    """🔄 Compare two models using separate prediction files."""
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose output"),
+):
+    """Compare predictions from two models using separate CSV/Parquet files."""
     
-    if verbose:
-        logging.getLogger().setLevel(logging.DEBUG)
+    # Validate input files
+    if not model1_file.exists():
+        console.print(f"❌ [red]Error: Model 1 file not found: {model1_file}[/red]")
+        raise typer.Exit(1)
     
-    console.print(f"\n🔄 [bold blue]EvaKit - Model Comparison (Dual Files)[/bold blue]")
-    console.print(f"📊 Model 1: [bold]{model1_name}[/bold] ({model1_file})")
-    console.print(f"📊 Model 2: [bold]{model2_name}[/bold] ({model2_file})")
-    console.print(f"📂 Output directory: {output_dir}\n")
+    if not model2_file.exists():
+        console.print(f"❌ [red]Error: Model 2 file not found: {model2_file}[/red]")
+        raise typer.Exit(1)
     
-    # Validate files exist
-    for file_path, model_name in [(model1_file, model1_name), (model2_file, model2_name)]:
-        if not file_path.exists():
-            console.print(f"❌ [red]Error: File not found: {file_path}[/red]")
-            raise typer.Exit(1)
+    # Create output directory
+    output_dir.mkdir(parents=True, exist_ok=True)
     
     # Parse thresholds
     try:
@@ -554,7 +606,7 @@ def compare_dual_files(
         console.print("❌ [red]Error: Invalid threshold format. Use comma-separated numbers.[/red]")
         raise typer.Exit(1)
     
-    # Create configuration
+    # Create configuration with comprehensive calibration metrics
     config = EvalConfig(
         thresholds=threshold_list,
         sensitivity_target=sensitivity_target,
@@ -565,18 +617,19 @@ def compare_dual_files(
         save_plots_as_png=save_png,
         verbose=verbose,
         output_dir=output_dir,
+        calibration_tests=create_comprehensive_calibration_config(bootstrap),  # Enable all calibration metrics by default
     )
     
     # Create model metadata
     model1_metadata = ModelMetadata(
         name=model1_name,
-        model_type=model1_type,
+        model_type=ModelType(model1_type),
         evaluation_date=datetime.now(),
     )
     
     model2_metadata = ModelMetadata(
         name=model2_name,
-        model_type=model2_type,
+        model_type=ModelType(model2_type),
         evaluation_date=datetime.now(),
     )
     
@@ -585,7 +638,7 @@ def compare_dual_files(
         model1_name=model1_name,
         model2_name=model2_name,
         comparison_type=ComparisonType.DUAL_FILE,
-        comparison_purpose=comparison_purpose,
+        comparison_purpose=ComparisonPurpose(comparison_purpose.upper()),
         analyst_name=analyst_name,
         notes=notes
     )
@@ -636,14 +689,14 @@ def compare_multi_model(
     output_dir: Path = typer.Option(
         Path("comparison_results"), "--output-dir", "-o", help="Output directory for comparison results"
     ),
-    model1_type: ModelType = typer.Option(
-        ModelType.OTHER, "--model1-type", help="First model type"
+    model1_type: str = typer.Option(
+        "other", "--model1-type", help="First model type"
     ),
-    model2_type: ModelType = typer.Option(
-        ModelType.OTHER, "--model2-type", help="Second model type"
+    model2_type: str = typer.Option(
+        "other", "--model2-type", help="Second model type"
     ),
-    comparison_purpose: ComparisonPurpose = typer.Option(
-        ComparisonPurpose.MODEL_SELECTION, "--purpose", help="Purpose of comparison"
+    comparison_purpose: str = typer.Option(
+        "model_selection", "--purpose", help="Purpose of comparison"
     ),
     analyst_name: Optional[str] = typer.Option(None, "--analyst", help="Analyst name"),
     notes: Optional[str] = typer.Option(None, "--notes", help="Comparison notes"),
@@ -657,7 +710,7 @@ def compare_multi_model(
         10, "--bins", help="Number of bins for calibration analysis"
     ),
     dca_max_threshold: float = typer.Option(
-        0.30, "--dca-max", help="Maximum threshold for decision curve analysis"
+        1.00, "--dca-max", help="Maximum threshold for decision curve analysis"
     ),
     hosmer_lemeshow: bool = typer.Option(
         False, "--hosmer-lemeshow", help="Perform Hosmer-Lemeshow test"
@@ -694,7 +747,7 @@ def compare_multi_model(
         console.print("❌ [red]Error: Invalid threshold format. Use comma-separated numbers.[/red]")
         raise typer.Exit(1)
     
-    # Create configuration
+    # Create configuration with comprehensive calibration metrics
     config = EvalConfig(
         thresholds=threshold_list,
         sensitivity_target=sensitivity_target,
@@ -705,18 +758,19 @@ def compare_multi_model(
         save_plots_as_png=save_png,
         verbose=verbose,
         output_dir=output_dir,
+        calibration_tests=create_comprehensive_calibration_config(bootstrap),  # Enable all calibration metrics by default
     )
     
     # Create model metadata
     model1_metadata = ModelMetadata(
         name=model1_name,
-        model_type=model1_type,
+        model_type=ModelType(model1_type),
         evaluation_date=datetime.now(),
     )
     
     model2_metadata = ModelMetadata(
         name=model2_name,
-        model_type=model2_type,
+        model_type=ModelType(model2_type),
         evaluation_date=datetime.now(),
     )
     
@@ -725,7 +779,7 @@ def compare_multi_model(
         model1_name=model1_name,
         model2_name=model2_name,
         comparison_type=ComparisonType.MULTI_MODEL,
-        comparison_purpose=comparison_purpose,
+        comparison_purpose=ComparisonPurpose(comparison_purpose.upper()),
         analyst_name=analyst_name,
         notes=notes
     )

@@ -1437,13 +1437,13 @@
                                 </td>
                             </tr>
                             {% endif %}
-                            {% if model1_results.calibration.intercept is defined and model2_results.calibration.intercept is defined %}
+                            {% if model1_results.calibration.calibration_intercept is not none and model2_results.calibration.calibration_intercept is not none %}
                             <tr>
                                 <td><strong>Calibration Intercept</strong></td>
-                                <td class="model1-col">{{ model1_results.calibration.intercept | round(3) }}</td>
-                                <td class="model2-col">{{ model2_results.calibration.intercept | round(3) }}</td>
+                                <td class="model1-col">{{ model1_results.calibration.calibration_intercept | round(3) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.calibration_intercept | round(3) }}</td>
                                 <td class="diff-col">
-                                    {% set int_diff = model2_results.calibration.intercept - model1_results.calibration.intercept %}
+                                    {% set int_diff = model2_results.calibration.calibration_intercept - model1_results.calibration.calibration_intercept %}
                                     <span class="performance-diff {{ 'negative' if int_diff|abs > 0.05 else 'positive' }}">
                                         {{ int_diff | round(3) }}
                                     </span>
@@ -1457,13 +1457,13 @@
                                 </td>
                             </tr>
                             {% endif %}
-                            {% if model1_results.calibration.slope is defined and model2_results.calibration.slope is defined %}
+                            {% if model1_results.calibration.calibration_slope is not none and model2_results.calibration.calibration_slope is not none %}
                             <tr>
                                 <td><strong>Calibration Slope</strong></td>
-                                <td class="model1-col">{{ model1_results.calibration.slope | round(3) }}</td>
-                                <td class="model2-col">{{ model2_results.calibration.slope | round(3) }}</td>
+                                <td class="model1-col">{{ model1_results.calibration.calibration_slope | round(3) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.calibration_slope | round(3) }}</td>
                                 <td class="diff-col">
-                                    {% set slope_diff = model2_results.calibration.slope - model1_results.calibration.slope %}
+                                    {% set slope_diff = model2_results.calibration.calibration_slope - model1_results.calibration.calibration_slope %}
                                     <span class="performance-diff {{ 'positive' if slope_diff|abs < 0.1 else 'negative' }}">
                                         {{ slope_diff | round(3) }}
                                     </span>
@@ -1479,14 +1479,13 @@
                                 </td>
                             </tr>
                             {% endif %}
-                            
-                            {% if model1_metrics_summary.calibration.mce is not none and model2_metrics_summary.calibration.mce is not none %}
+                            {% if model1_results.calibration.mce is not none and model2_results.calibration.mce is not none %}
                             <tr>
                                 <td><strong>Maximum Calibration Error (MCE)</strong></td>
-                                <td class="model1-col">{{ (model1_metrics_summary.calibration.mce * 100) | round(2) }}%</td>
-                                <td class="model2-col">{{ (model2_metrics_summary.calibration.mce * 100) | round(2) }}%</td>
+                                <td class="model1-col">{{ (model1_results.calibration.mce * 100) | round(2) }}%</td>
+                                <td class="model2-col">{{ (model2_results.calibration.mce * 100) | round(2) }}%</td>
                                 <td class="diff-col">
-                                    {% set mce_diff = model2_metrics_summary.calibration.mce - model1_metrics_summary.calibration.mce %}
+                                    {% set mce_diff = model2_results.calibration.mce - model1_results.calibration.mce %}
                                     <span class="performance-diff {{ 'negative' if mce_diff > 0 else 'positive' if mce_diff < 0 else 'neutral' }}">
                                         {{ (mce_diff * 100) | round(2) }}%
                                     </span>
@@ -1502,7 +1501,102 @@
                                 </td>
                             </tr>
                             {% endif %}
-                            
+                            {% if model1_results.calibration.ici is not none and model2_results.calibration.ici is not none %}
+                            <tr>
+                                <td><strong>Integrated Calibration Index (ICI)</strong></td>
+                                <td class="model1-col">{{ (model1_results.calibration.ici * 100) | round(2) }}%</td>
+                                <td class="model2-col">{{ (model2_results.calibration.ici * 100) | round(2) }}%</td>
+                                <td class="diff-col">
+                                    {% set ici_diff = model2_results.calibration.ici - model1_results.calibration.ici %}
+                                    <span class="performance-diff {{ 'negative' if ici_diff > 0 else 'positive' if ici_diff < 0 else 'neutral' }}">
+                                        {{ (ici_diff * 100) | round(2) }}%
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if ici_diff < -0.02 %}
+                                        {{ comparison_metadata.model2_name }} has better overall calibration consistency
+                                    {% elif ici_diff > 0.02 %}
+                                        {{ comparison_metadata.model1_name }} has better overall calibration consistency
+                                    {% else %}
+                                        Similar overall calibration consistency
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% if model1_results.calibration.deciles.get('spiegelhalter_pvalue') is not none and model2_results.calibration.deciles.get('spiegelhalter_pvalue') is not none %}
+                            <tr>
+                                <td><strong>Spiegelhalter Test (p-value)</strong></td>
+                                <td class="model1-col">{{ model1_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }}</td>
+                                <td class="model2-col">{{ model2_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }}</td>
+                                <td class="diff-col">
+                                    {% set spieg_diff = model2_results.calibration.deciles.get('spiegelhalter_pvalue') - model1_results.calibration.deciles.get('spiegelhalter_pvalue') %}
+                                    <span class="performance-diff {{ 'positive' if spieg_diff > 0 else 'negative' if spieg_diff < 0 else 'neutral' }}">
+                                        {{ spieg_diff | round(4) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% set model1_calibrated = model1_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 %}
+                                    {% set model2_calibrated = model2_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 %}
+                                    {% if model1_calibrated and model2_calibrated %}
+                                        Both models pass calibration test
+                                    {% elif model1_calibrated and not model2_calibrated %}
+                                        {{ comparison_metadata.model1_name }} better calibrated
+                                    {% elif not model1_calibrated and model2_calibrated %}
+                                        {{ comparison_metadata.model2_name }} better calibrated
+                                    {% else %}
+                                        Both models show calibration concerns
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% if model1_results.calibration.cox_calibration is not none and model2_results.calibration.cox_calibration is not none %}
+                            <tr>
+                                <td><strong>Cox Calibration Test</strong></td>
+                                <td class="model1-col">
+                                    {% set cox1 = model1_results.calibration.cox_calibration %}
+                                    {% if cox1.well_calibrated %}
+                                        <span style="color: #28a745; font-weight: 600;">Pass</span>
+                                    {% else %}
+                                        <span style="color: #dc3545; font-weight: 600;">Fail</span>
+                                    {% endif %}
+                                    {% if cox1.overall_pvalue is not none and cox1.overall_pvalue == cox1.overall_pvalue %}
+                                        <br><small>p={{ "%.4f"|format(cox1.overall_pvalue) }}</small>
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% set cox2 = model2_results.calibration.cox_calibration %}
+                                    {% if cox2.well_calibrated %}
+                                        <span style="color: #28a745; font-weight: 600;">Pass</span>
+                                    {% else %}
+                                        <span style="color: #dc3545; font-weight: 600;">Fail</span>
+                                    {% endif %}
+                                    {% if cox2.overall_pvalue is not none and cox2.overall_pvalue == cox2.overall_pvalue %}
+                                        <br><small>p={{ "%.4f"|format(cox2.overall_pvalue) }}</small>
+                                    {% endif %}
+                                </td>
+                                <td class="diff-col">
+                                    {% if cox1.overall_pvalue is not none and cox2.overall_pvalue is not none and cox1.overall_pvalue == cox1.overall_pvalue and cox2.overall_pvalue == cox2.overall_pvalue %}
+                                        {% set cox_p_diff = cox2.overall_pvalue - cox1.overall_pvalue %}
+                                        <span class="performance-diff {{ 'positive' if cox_p_diff > 0 else 'negative' if cox_p_diff < 0 else 'neutral' }}">
+                                            {{ cox_p_diff | round(4) }}
+                                        </span>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if cox1.well_calibrated and cox2.well_calibrated %}
+                                        Both models pass Cox calibration test
+                                    {% elif cox1.well_calibrated and not cox2.well_calibrated %}
+                                        {{ comparison_metadata.model1_name }} better calibrated (Cox test)
+                                    {% elif not cox1.well_calibrated and cox2.well_calibrated %}
+                                        {{ comparison_metadata.model2_name }} better calibrated (Cox test)
+                                    {% else %}
+                                        Both models show calibration issues (Cox test)
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
                             {% if model1_metrics_summary.calibration.brier_skill_score is not none and model2_metrics_summary.calibration.brier_skill_score is not none %}
                             <tr>
                                 <td><strong>Brier Skill Score</strong></td>
@@ -1629,9 +1723,19 @@
                                     - {{ "Excellent" if model1_results.calibration.ece < 0.05 else "Good" if model1_results.calibration.ece < 0.1 else "Fair" if model1_results.calibration.ece < 0.15 else "Poor" }} calibration
                                 </li>
                                 {% endif %}
-                                {% if model1_metrics_summary.calibration.mce is not none %}
+                                {% if model1_results.calibration.mce is not none %}
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>MCE:</strong> {{ (model1_metrics_summary.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
+                                    <strong>MCE:</strong> {{ (model1_results.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
+                                </li>
+                                {% endif %}
+                                {% if model1_results.calibration.ici is not none %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ICI:</strong> {{ (model1_results.calibration.ici * 100) | round(2) }}% - Integrated calibration index
+                                </li>
+                                {% endif %}
+                                {% if model1_results.calibration.deciles.get('spiegelhalter_pvalue') is not none %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Spiegelhalter Test:</strong> {{ "Pass" if model1_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 else "Fail" }} (p={{ model1_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }})
                                 </li>
                                 {% endif %}
                                 {% if model1_metrics_summary.calibration.brier_skill_score is not none %}
@@ -1664,9 +1768,19 @@
                                     - {{ "Excellent" if model2_results.calibration.ece < 0.05 else "Good" if model2_results.calibration.ece < 0.1 else "Fair" if model2_results.calibration.ece < 0.15 else "Poor" }} calibration
                                 </li>
                                 {% endif %}
-                                {% if model2_metrics_summary.calibration.mce is not none %}
+                                {% if model2_results.calibration.mce is not none %}
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>MCE:</strong> {{ (model2_metrics_summary.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
+                                    <strong>MCE:</strong> {{ (model2_results.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
+                                </li>
+                                {% endif %}
+                                {% if model2_results.calibration.ici is not none %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>ICI:</strong> {{ (model2_results.calibration.ici * 100) | round(2) }}% - Integrated calibration index
+                                </li>
+                                {% endif %}
+                                {% if model2_results.calibration.deciles.get('spiegelhalter_pvalue') is not none %}
+                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
+                                    <strong>Spiegelhalter Test:</strong> {{ "Pass" if model2_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 else "Fail" }} (p={{ model2_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }})
                                 </li>
                                 {% endif %}
                                 {% if model2_metrics_summary.calibration.brier_skill_score is not none %}
@@ -1768,6 +1882,96 @@
                                 - {{ comparison_metadata.model1_name }} may be less conservative
                             {% endif %}
                         </p>
+                        {% endif %}
+                        
+                        {% if model1_results.calibration.cox_calibration is not none and model2_results.calibration.cox_calibration is not none %}
+                        <p><strong>Cox Calibration Test Comparison:</strong> 
+                            {% set cox1 = model1_results.calibration.cox_calibration %}
+                            {% set cox2 = model2_results.calibration.cox_calibration %}
+                            {% if cox1.well_calibrated and cox2.well_calibrated %}
+                                Both models pass Cox calibration test - excellent reliability
+                            {% elif cox1.well_calibrated and not cox2.well_calibrated %}
+                                <span style="color: var(--model1-primary); font-weight: 600;">{{ comparison_metadata.model1_name }} shows superior calibration</span> (passes Cox test)
+                            {% elif not cox1.well_calibrated and cox2.well_calibrated %}
+                                <span style="color: var(--model2-primary); font-weight: 600;">{{ comparison_metadata.model2_name }} shows superior calibration</span> (passes Cox test)
+                            {% else %}
+                                Both models show calibration issues (fail Cox test) - consider recalibration
+                            {% endif %}
+                        </p>
+                        {% endif %}
+                        
+                        <!-- Risk-Stratified Calibration Comparison -->
+                        {% if model1_results.calibration.risk_stratified is not none and model2_results.calibration.risk_stratified is not none %}
+                        <div style="margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--background);">
+                            <h4 style="color: var(--primary); margin-bottom: 1rem;">📊 Risk-Stratified Calibration Comparison</h4>
+                            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">
+                                Calibration performance comparison across risk groups (tertiles based on predicted probabilities).
+                            </p>
+                            
+                            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                                {% for risk_level in ['low', 'medium', 'high'] %}
+                                {% if model1_results.calibration.risk_stratified[risk_level] is not none and model2_results.calibration.risk_stratified[risk_level] is not none %}
+                                <div style="padding: 1rem; border: 1px solid var(--border-light); border-radius: 6px; background: white;">
+                                    <h5 style="color: {{ '#28a745' if risk_level == 'low' else '#ffc107' if risk_level == 'medium' else '#dc3545' }}; margin-bottom: 0.75rem;">
+                                        {{ '🟢 Low Risk' if risk_level == 'low' else '🟡 Medium Risk' if risk_level == 'medium' else '🔴 High Risk' }}
+                                    </h5>
+                                    
+                                    {% set m1_data = model1_results.calibration.risk_stratified[risk_level] %}
+                                    {% set m2_data = model2_results.calibration.risk_stratified[risk_level] %}
+                                    {% set m1_error = (m1_data.mean_predicted - m1_data.mean_observed)|abs %}
+                                    {% set m2_error = (m2_data.mean_predicted - m2_data.mean_observed)|abs %}
+                                    
+                                    <table style="width: 100%; font-size: 0.85rem;">
+                                        <tr>
+                                            <td><strong>Model</strong></td>
+                                            <td style="color: var(--model1-primary);"><strong>{{ comparison_metadata.model1_name }}</strong></td>
+                                            <td style="color: var(--model2-primary);"><strong>{{ comparison_metadata.model2_name }}</strong></td>
+                                        </tr>
+                                        <tr>
+                                            <td>N</td>
+                                            <td>{{ m1_data.n }}</td>
+                                            <td>{{ m2_data.n }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td>Mean Predicted</td>
+                                            <td>{{ m1_data.mean_predicted | round(3) }}</td>
+                                            <td>{{ m2_data.mean_predicted | round(3) }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td>Mean Observed</td>
+                                            <td>{{ m1_data.mean_observed | round(3) }}</td>
+                                            <td>{{ m2_data.mean_observed | round(3) }}</td>
+                                        </tr>
+                                        <tr style="border-top: 1px solid var(--border-light);">
+                                            <td><strong>Cal. Error</strong></td>
+                                            <td style="color: {{ '#198754' if m1_error < 0.05 else '#fd7e14' if m1_error < 0.1 else '#dc3545' }};">
+                                                <strong>{{ m1_error | round(3) }}</strong>
+                                            </td>
+                                            <td style="color: {{ '#198754' if m2_error < 0.05 else '#fd7e14' if m2_error < 0.1 else '#dc3545' }};">
+                                                <strong>{{ m2_error | round(3) }}</strong>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    
+                                    <div style="margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border-light); font-size: 0.8rem;">
+                                        {% if m1_error < m2_error %}
+                                        <span style="color: var(--model1-primary); font-weight: 600;">{{ comparison_metadata.model1_name }} better calibrated</span>
+                                        {% elif m2_error < m1_error %}
+                                        <span style="color: var(--model2-primary); font-weight: 600;">{{ comparison_metadata.model2_name }} better calibrated</span>
+                                        {% else %}
+                                        <span style="color: var(--text-muted);">Similar calibration</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                            
+                            <div style="font-size: 0.85rem; color: var(--text-muted); font-style: italic;">
+                                <strong>Interpretation:</strong> Good calibration shows similar predicted and observed rates within each risk group. 
+                                Lower calibration error indicates better model reliability in that risk range.
+                            </div>
+                        </div>
                         {% endif %}
                     </div>
                 </div>

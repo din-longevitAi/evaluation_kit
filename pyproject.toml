@@ -1,39 +1,33 @@
-[tool.poetry]
+[project]
 name = "evakit"
 version = "0.1.0"
 description = "Universal Model Evaluation Pipeline for Binary Classification"
-authors = ["EvaKit Team"]
-readme = "README.MD"
+authors = [{name = "EvaKit Team"}]
+readme = "README.md"
+requires-python = ">=3.9,<3.9.7 || >3.9.7,<4.0"
+dependencies = [
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "scikit-learn>=1.3.0",
+    "statsmodels>=0.14.0",
+    "plotly>=5.15.0",
+    "streamlit>=1.25.0",
+    "pydantic>=2.0.0",
+    "typer>=0.9.0",
+    "rich>=13.0.0",
+    "jinja2>=3.1.0",
+    "pyarrow>=12.0.0"
+]
+
+[project.scripts]
+evakit = "cli_simple:main"
+
+[project.optional-dependencies]
+kaleido = ["kaleido>=0.2.1"]
+
+[tool.poetry]
 packages = [{include = ".", from = "."}]
-
-[tool.poetry.dependencies]
-python = ">=3.9,<3.9.7 || >3.9.7,<4.0"
-# Core data science
-pandas = "^2.0.0"
-numpy = "^1.24.0"
-scipy = "^1.10.0"
-
-# Machine learning and metrics
-scikit-learn = "^1.3.0"
-statsmodels = "^0.14.0"
-
-# Visualization
-plotly = "^5.15.0"
-kaleido = {version = "^0.2.1", optional = true}
-
-# Web interface
-streamlit = "^1.25.0"
-
-# Configuration and validation
-pydantic = "^2.0.0"
-typer = "^0.9.0"
-rich = "^13.0.0"
-
-# Template rendering
-jinja2 = "^3.1.0"
-
-# File handling
-pyarrow = "^12.0.0"  # For parquet support
 
 [tool.poetry.group.dev.dependencies]
 # Testing
@@ -50,8 +44,6 @@ mypy = "^1.5.0"
 ipython = "^8.14.0"
 jupyter = "^1.0.0"
 
-[tool.poetry.scripts]
-evakit = "cli:main"
 
 [tool.black]
 line-length = 100

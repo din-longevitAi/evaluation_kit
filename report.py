@@ -93,6 +93,8 @@ def _render_calibration_details_html(ms: Dict[str, Any]) -> str:
          'Average difference between predicted and observed probabilities. <strong>Lower is better.</strong> &lt;0.05: Excellent, 0.05-0.10: Good, &gt;0.15: Poor calibration.'),
         ('mce', 'Maximum Calibration Error (MCE)', 
          'Worst calibration error across all confidence bins. <strong>Lower is better.</strong> Shows the maximum miscalibration in any prediction range.'),
+        ('ici', 'Integrated Calibration Index (ICI)', 
+         'Weighted mean absolute calibration error across all bins. <strong>Lower is better.</strong> Similar to ECE but may use different binning strategy.'),
         ('brier_score', 'Brier Score', 
          'Overall prediction accuracy combining calibration and discrimination. <strong>Lower is better.</strong> 0=Perfect, closer to baseline=poor.'),
         ('brier_skill_score', 'Brier Skill Score', 
@@ -113,7 +115,7 @@ def _render_calibration_details_html(ms: Dict[str, Any]) -> str:
         value = cal.get(metric_key)
         if value is not None:
             # Color coding based on metric performance
-            if metric_key == 'ece':
+            if metric_key in ['ece', 'mce', 'ici']:
                 color = '#198754' if value < 0.05 else '#fd7e14' if value < 0.15 else '#dc3545'
             elif metric_key == 'brier_skill_score':
                 color = '#198754' if value > 0 else '#dc3545' if value < -0.1 else '#fd7e14'
@@ -137,6 +139,137 @@ def _render_calibration_details_html(ms: Dict[str, Any]) -> str:
         </table>
     </div>
     '''
+    
+    # Add Spiegelhalter test results if available
+    deciles = cal.get('deciles', {})
+    spiegelhalter_z = deciles.get('spiegelhalter_z')
+    spiegelhalter_pvalue = deciles.get('spiegelhalter_pvalue')
+    
+    if spiegelhalter_z is not None and spiegelhalter_pvalue is not None:
+        # Determine interpretation and color
+        if spiegelhalter_pvalue > 0.05:
+            interpretation = f"Good calibration (p={spiegelhalter_pvalue:.3f} > 0.05) - No significant miscalibration detected"
+            color = '#198754'  # Green
+        else:
+            interpretation = f"Poor calibration (p={spiegelhalter_pvalue:.3f} ≤ 0.05) - Significant miscalibration detected"
+            color = '#dc3545'  # Red
+            
+        html += f'''
+        <div class="spiegelhalter-test" style="margin-top: 1.5rem; padding: 1rem; border: 1px solid #dee2e6; border-radius: 8px; background: #f8f9fa;">
+            <h4 style="color: #0066cc; margin-bottom: 0.75rem; font-size: 1.1rem;">🧪 Spiegelhalter's Test for Calibration</h4>
+            <div style="margin-bottom: 0.5rem;">
+                <strong>Z-statistic:</strong> <span style="color: {color}; font-weight: 600;">{spiegelhalter_z:.3f}</span>
+            </div>
+            <div style="margin-bottom: 0.75rem;">
+                <strong>P-value:</strong> <span style="color: {color}; font-weight: 600;">{spiegelhalter_pvalue:.6f}</span>
+            </div>
+            <div style="font-size: 0.9rem; color: #6c757d; line-height: 1.4;">
+                <strong>Interpretation:</strong> {interpretation}
+            </div>
+            <div style="font-size: 0.85rem; color: #6c757d; margin-top: 0.5rem; font-style: italic;">
+                Tests if observed outcomes match predicted probabilities across the entire dataset using normal approximation.
+            </div>
+        </div>
+        '''
+    
+    # Add Risk-Stratified calibration analysis if available
+    risk_stratified = cal.get('risk_stratified')
+    if risk_stratified and isinstance(risk_stratified, dict):
+        html += '''
+        <div class="risk-stratified-analysis" style="margin-top: 1.5rem; padding: 1rem; border: 1px solid #dee2e6; border-radius: 8px; background: #f8f9fa;">
+            <h4 style="color: #0066cc; margin-bottom: 0.75rem; font-size: 1.1rem;">📊 Risk-Stratified Calibration Analysis</h4>
+            <p style="font-size: 0.9rem; color: #6c757d; margin-bottom: 1rem;">
+                Calibration performance across different risk groups (tertiles based on predicted probabilities).
+            </p>
+            <div class="risk-strata-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        '''
+        
+        # Define risk group styling
+        risk_colors = {
+            'low': '#28a745',
+            'medium': '#ffc107', 
+            'high': '#dc3545'
+        }
+        
+        risk_labels = {
+            'low': '🟢 Low Risk',
+            'medium': '🟡 Medium Risk',
+            'high': '🔴 High Risk'
+        }
+        
+        for risk_level in ['low', 'medium', 'high']:
+            if risk_level in risk_stratified:
+                data = risk_stratified[risk_level]
+                n = data.get('n', 0)
+                mean_pred = data.get('mean_predicted', 0)
+                mean_obs = data.get('mean_observed', 0)
+                
+                if n > 0:
+                    calibration_error = abs(mean_pred - mean_obs)
+                    error_color = '#198754' if calibration_error < 0.05 else '#fd7e14' if calibration_error < 0.1 else '#dc3545'
+                    
+                    html += f'''
+                    <div class="risk-stratum" style="padding: 0.75rem; border: 1px solid {risk_colors[risk_level]}; border-radius: 6px; background: white;">
+                        <div style="font-weight: 600; color: {risk_colors[risk_level]}; margin-bottom: 0.5rem;">
+                            {risk_labels[risk_level]}
+                        </div>
+                        <div style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+                            <strong>N:</strong> {n:,}
+                        </div>
+                        <div style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+                            <strong>Mean Predicted:</strong> {mean_pred:.3f}
+                        </div>
+                        <div style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+                            <strong>Mean Observed:</strong> {mean_obs:.3f}
+                        </div>
+                        <div style="font-size: 0.85rem; padding-top: 0.5rem; border-top: 1px solid #eee;">
+                            <strong>Calibration Error:</strong> 
+                            <span style="color: {error_color}; font-weight: 600;">{calibration_error:.3f}</span>
+                        </div>
+                    </div>
+                    '''
+        
+        html += '''
+            </div>
+            <div style="font-size: 0.85rem; color: #6c757d; margin-top: 1rem; font-style: italic;">
+                Good calibration shows similar predicted and observed rates within each risk group. Large differences indicate miscalibration in specific risk ranges.
+            </div>
+        </div>
+        '''
+    
+    # Cox Calibration test results
+    cox_calibration = ms.get('calibration', {}).get('cox_calibration')
+    if cox_calibration:
+        intercept = cox_calibration.get('intercept')
+        slope = cox_calibration.get('slope')
+        overall_pvalue = cox_calibration.get('overall_pvalue')
+        well_calibrated = cox_calibration.get('well_calibrated', False)
+        
+        if intercept is not None and intercept == intercept:  # Check for NaN
+            test_result = "Pass" if well_calibrated else "Fail"
+            test_color = "#28a745" if well_calibrated else "#dc3545"
+            
+            html += f'''
+        <div class="cox-calibration-test" style="margin-top: 1.5rem; padding: 1rem; border: 1px solid #dee2e6; border-radius: 8px; background: #f8f9fa;">
+            <h4 style="color: #0066cc; margin-bottom: 0.75rem; font-size: 1.1rem;">🧮 Cox Calibration Test</h4>
+            <div style="margin-bottom: 0.5rem;">
+                <strong>Test Result:</strong> <span style="color: {test_color}; font-weight: 600;">{test_result}</span>
+                {f' (p={overall_pvalue:.4f})' if overall_pvalue is not None and overall_pvalue == overall_pvalue else ''}
+            </div>
+            <div style="margin-bottom: 0.5rem;">
+                <strong>Intercept (α):</strong> <span style="font-weight: 600;">{intercept:.4f}</span>
+                <span style="color: #6c757d; font-size: 0.9rem;">{'✓ Well-calibrated bias' if abs(intercept) < 0.05 else '⚠ Systematic bias detected'}</span>
+            </div>
+            <div style="margin-bottom: 0.75rem;">
+                <strong>Slope (β):</strong> <span style="font-weight: 600;">{slope:.4f}</span>
+                <span style="color: #6c757d; font-size: 0.9rem;">{'✓ Good calibration spread' if 0.8 <= slope <= 1.2 else '⚠ Calibration spread issue'}</span>
+            </div>
+            <div style="font-size: 0.85rem; color: #6c757d; margin-top: 1rem; font-style: italic;">
+                <strong>Interpretation:</strong> Cox calibration tests whether predicted probabilities are well-calibrated using logistic regression. 
+                Well-calibrated models should have α≈0 (no bias) and β≈1 (proper spread).
+            </div>
+        </div>
+        '''
     
     return html
 
