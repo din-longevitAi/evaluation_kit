@@ -18,11 +18,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 # Import design system from existing visualization module
-from visualization import (
+from .plots import (
     COLORS, PLOT_SIZES, PLOT_CONFIG, TRACE_STYLES, HEATMAP_COLORSCALES,
     apply_standard_layout, _save_figure, ensure_plots_directory
 )
-from config import EvaluationResults, StatisticalTestResult
+from ..config import EvaluationResults, StatisticalTestResult
 
 logger = logging.getLogger(__name__)
 

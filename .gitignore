@@ -23,6 +23,7 @@ MANIFEST
 
 # Testing and outputs
 test_outputs/
+test_data/
 test_sample.csv
 .pytest_cache/
 htmlcov/
@@ -64,7 +65,9 @@ artifacts/
 results/
 real_outputs/
 Outputs/
+output/
 
 # Logs
 *.log
 logs/
+framingham_predictions.parquet

@@ -24,8 +24,8 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from calibration import CalibrationAnalyzer
-from config import (
+from ..analysis.calibration import CalibrationAnalyzer
+from ..config import (
     CalibrationResults,
     DataValidationResult,
     DiscriminationResults,
@@ -34,10 +34,10 @@ from config import (
     ModelMetadata,
     ThresholdMetrics,
 )
-from Discrimination import DiscriminationAnalyzer
-from metrics import MetricsCalculator
-from validators import DataValidator
-from visualization import (
+from ..analysis.discrimination import DiscriminationAnalyzer
+from .metrics import MetricsCalculator
+from .validators import DataValidator
+from ..visualization.plots import (
     plot_roc,
     plot_pr,
     plot_score_histograms,
@@ -51,7 +51,17 @@ from visualization import (
     plot_clinical_decision_impact,
     ensure_plots_directory,
 )
-from report import generate_report
+from ..utils.streaming import (
+    StreamingMetricsCalculator,
+    AdaptiveVisualizationStrategy,
+    should_use_streaming_processing
+)
+from ..visualization.static import StaticPlotGenerator, create_static_plot_summary
+from ..utils.memory import (
+    MemoryMonitor,
+    memory_efficient_processing,
+    determine_dataset_size_strategy
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +93,10 @@ class EvaluationPipeline:
         self.config = config
         self.validator = DataValidator(add_id_if_missing=True)
         self.metrics_calculator = MetricsCalculator()
+        self.streaming_calculator = StreamingMetricsCalculator()
+        self.viz_strategy = AdaptiveVisualizationStrategy()
+        self.static_plot_generator = StaticPlotGenerator()
+        self.memory_monitor = MemoryMonitor()
         
     def run_complete_evaluation(
         self,
@@ -165,14 +179,28 @@ class EvaluationPipeline:
         
         # 4. Decision curve analysis - Clinical utility assessment
         logger.info("Running decision curve analysis...")
-        # Calculate net benefit across threshold range to assess clinical utility
-        # Compares model-guided decisions to treating all or treating none
-        decision_curve = self.metrics_calculator.calculate_decision_curve(
-            y_true=y_true,
-            y_pred=y_pred,
-            thresholds=np.linspace(0, self.config.dca_max_threshold, 100),  # Generate thresholds up to max
-            prediction_type=validation_result.prediction_type
-        )
+        n_samples = len(y_true)
+        
+        with memory_efficient_processing("Decision Curve Analysis", threshold_mb=800.0) as monitor:
+            # Choose algorithm based on dataset size and memory constraints
+            dca_thresholds = np.linspace(0, self.config.dca_max_threshold, 100)
+            
+            if should_use_streaming_processing(n_samples, memory_threshold_mb=600.0):
+                logger.info(f"Using streaming decision curve analysis for {n_samples} samples")
+                decision_curve = self.streaming_calculator.calculate_decision_curve_streaming(
+                    y_true=y_true,
+                    y_pred=y_pred,
+                    thresholds=dca_thresholds,
+                    prediction_type=validation_result.prediction_type
+                )
+            else:
+                logger.info(f"Using standard decision curve analysis for {n_samples} samples")
+                decision_curve = self.metrics_calculator.calculate_decision_curve(
+                    y_true=y_true,
+                    y_pred=y_pred,
+                    thresholds=dca_thresholds,
+                    prediction_type=validation_result.prediction_type
+                )
         
         # 5. Package results
         try:
@@ -202,12 +230,13 @@ class EvaluationPipeline:
         
         logger.info("Evaluation completed successfully")
         
-        # Optional plot generation
+        # Optional plot generation with adaptive visualization strategy
         if self.config.generate_plots:
             try:
                 # Ensure output and plots directories exist early
                 self.config.output_dir.mkdir(parents=True, exist_ok=True)
                 plots_dir = ensure_plots_directory(self.config.output_dir)
+                
                 labeled_anchors = {
                     'LIFT_OPT': optimal_thresholds.get('lift_optimal'),
                     'F1_OPT': optimal_thresholds.get('f1_optimal'),
@@ -215,26 +244,34 @@ class EvaluationPipeline:
                     'SENS95': optimal_thresholds.get('sens_95'),
                     'PPV95': optimal_thresholds.get('ppv_95'),
                 }
-                plot_roc(discrimination_results, self.config.output_dir, self.config.save_plots_as_png, anchors=labeled_anchors, y_true=y_true, y_pred=y_pred)
-                plot_pr(discrimination_results, validation_result.prevalence, self.config.output_dir, self.config.save_plots_as_png, anchors=labeled_anchors, y_true=y_true, y_pred=y_pred)
-                plot_score_histograms(y_true, y_pred, self.config.output_dir, self.config.save_plots_as_png)
-                # Convert deciles from dict of arrays to list of dicts
-                deciles_list = []
-                if hasattr(calibration_results, 'deciles') and isinstance(calibration_results.deciles, dict):
-                    n_bins = len(calibration_results.deciles.get('n', []))
-                    for i in range(n_bins):
-                        decile = {}
-                        for key, values in calibration_results.deciles.items():
-                            if isinstance(values, list) and len(values) > i:
-                                decile[key] = values[i]
-                        deciles_list.append(decile)
-                else:
-                    deciles_list = calibration_results.deciles if hasattr(calibration_results, 'deciles') else []
                 
-                plot_reliability(deciles_list, self.config.output_dir, self.config.save_plots_as_png)
-                # Convert decision curve dict to DataFrame
-                decision_curve_df = pd.DataFrame(decision_curve) if isinstance(decision_curve, dict) else decision_curve
-                plot_decision_curve(decision_curve_df, labeled_anchors, self.config.output_dir, self.config.save_plots_as_png)
+                # Generate all interactive plots regardless of dataset size
+                n_samples = len(y_true)
+                
+                with memory_efficient_processing("Plot Generation", threshold_mb=400.0) as plot_monitor:
+                    logger.info(f"Generating interactive plots for dataset ({n_samples:,} samples)")
+                    
+                    # Use original interactive plots - no dataset size restrictions
+                    y_true_plot = y_true
+                    y_pred_plot = y_pred
+                    
+                    plot_roc(discrimination_results, plots_dir, 
+                            self.config.save_plots_as_png, anchors=labeled_anchors, 
+                            y_true=y_true_plot, y_pred=y_pred_plot)
+                    plot_pr(discrimination_results, validation_result.prevalence, 
+                           plots_dir, self.config.save_plots_as_png, 
+                           anchors=labeled_anchors, y_true=y_true_plot, y_pred=y_pred_plot)
+                    plot_score_histograms(y_true_plot, y_pred_plot, plots_dir, 
+                                        self.config.save_plots_as_png)
+                    
+                    # Convert deciles for interactive plotting
+                    deciles_list = self._convert_deciles_for_plotting(calibration_results)
+                    plot_reliability(deciles_list, plots_dir, self.config.save_plots_as_png)
+                    
+                    # Convert decision curve dict to DataFrame
+                    decision_curve_df = pd.DataFrame(decision_curve) if isinstance(decision_curve, dict) else decision_curve
+                    plot_decision_curve(decision_curve_df, labeled_anchors, 
+                                      plots_dir, self.config.save_plots_as_png)
                 # Dashboard removed - no longer needed in Overview tab
                 # The dashboard content is now replaced with detailed overview sections
 
@@ -271,38 +308,59 @@ class EvaluationPipeline:
             except Exception as e:
                 logger.warning(f"Plot generation skipped: {e}")
 
-        # Confusion-by-threshold CSV and interactive figure (independent of report; used by report later)
+        # Confusion-by-threshold CSV and figure with memory-efficient processing
         try:
-            grid = np.round(np.linspace(0.0, 1.0, 101), 2)
-            cdf = self._compute_confusion_by_threshold(y_true, y_pred, grid)
-            # Append special thresholds with labels when available
-            special = {
-                'LIFT_OPT': optimal_thresholds.get('lift_optimal'),
-                'F1_OPT': optimal_thresholds.get('f1_optimal'),
-                'YOUDEN_OPT': optimal_thresholds.get('youden_optimal'),
-                'SENS95': optimal_thresholds.get('sens_95'),
-                'PPV95': optimal_thresholds.get('ppv_95'),
-            }
-            for label, th in special.items():
-                if th is None:
-                    continue
-                row = self._confusion_at_threshold(y_true, y_pred, float(th))
-                row['threshold'] = float(th)
-                row['label'] = label
-                cdf = pd.concat([cdf, pd.DataFrame([row])], ignore_index=True)
-            # Deduplicate on threshold_display-equivalent: threshold rounded + label
-            cdf['threshold'] = cdf['threshold'].round(2)
-            cdf = cdf.drop_duplicates(subset=['threshold', 'label'])
-            cdf.to_csv(self.config.output_dir / 'confusion_by_threshold.csv', index=False)
-            # Default threshold for figure: SENS95 if present else 0.50
-            default_th = special.get('SENS95') if special.get('SENS95') is not None else 0.50
-            plot_confusion_matrix_slider(
-                confusion_df=cdf,
-                default_threshold=float(default_th),
-                quick_thresholds={k: v for k, v in special.items() if v is not None},
-                output_dir=self.config.output_dir,
-                save_png=self.config.save_plots_as_png,
-            )
+            with memory_efficient_processing("Confusion Matrix Threshold Analysis", threshold_mb=600.0) as threshold_monitor:
+                n_samples = len(y_true)
+                
+                # Determine threshold resolution based on dataset size
+                base_resolution = self.viz_strategy.get_threshold_resolution(n_samples, base_resolution=101)
+                grid = np.round(np.linspace(0.0, 1.0, base_resolution), 2)
+                
+                logger.info(f"Computing confusion matrices for {base_resolution} thresholds on {n_samples} samples")
+                
+                # Use streaming processing for large datasets
+                if should_use_streaming_processing(n_samples, memory_threshold_mb=400.0):
+                    logger.info("Using streaming confusion matrix calculation")
+                    cdf = self.streaming_calculator.compute_confusion_by_threshold_streaming(
+                        y_true, y_pred, grid, validation_result.prediction_type
+                    )
+                else:
+                    logger.info("Using standard confusion matrix calculation")
+                    cdf = self._compute_confusion_by_threshold(y_true, y_pred, grid)
+                
+                # Append special thresholds with labels when available
+                special = {
+                    'LIFT_OPT': optimal_thresholds.get('lift_optimal'),
+                    'F1_OPT': optimal_thresholds.get('f1_optimal'),
+                    'YOUDEN_OPT': optimal_thresholds.get('youden_optimal'),
+                    'SENS95': optimal_thresholds.get('sens_95'),
+                    'PPV95': optimal_thresholds.get('ppv_95'),
+                }
+                
+                for label, th in special.items():
+                    if th is None:
+                        continue
+                    row = self._confusion_at_threshold(y_true, y_pred, float(th))
+                    row['threshold'] = float(th)
+                    row['label'] = label
+                    cdf = pd.concat([cdf, pd.DataFrame([row])], ignore_index=True)
+                
+                # Deduplicate on threshold_display-equivalent: threshold rounded + label
+                cdf['threshold'] = cdf['threshold'].round(2)
+                cdf = cdf.drop_duplicates(subset=['threshold', 'label'])
+                cdf.to_csv(self.config.output_dir / 'confusion_by_threshold.csv', index=False)
+                
+                # Generate confusion matrix visualization - always generate regardless of dataset size
+                # Default threshold for figure: SENS95 if present else 0.50
+                default_th = special.get('SENS95') if special.get('SENS95') is not None else 0.50
+                plot_confusion_matrix_slider(
+                    confusion_df=cdf,
+                    default_threshold=float(default_th),
+                    quick_thresholds={k: v for k, v in special.items() if v is not None},
+                    output_dir=plots_dir,
+                    save_png=self.config.save_plots_as_png,
+                )
             # Metrics evolution plot across thresholds
             try:
                 # Filter to only use the grid thresholds (without labels) for smooth lines
@@ -484,9 +542,9 @@ class EvaluationPipeline:
             # We cannot reconstruct y_true/y_pred here; instead, generate confusion from threshold table if present (approximate SENS95 row shown already in report)
             # As a compromise, only generate report (threshold table formatting depends on threshold_table.csv which now exists).
             if self.config.generate_report and (output_dir / 'metrics_summary.json').exists():
-                from report import generate_enhanced_report
+                from ..reporting.generator import generate_single_model_report
                 try:
-                    generate_enhanced_report(
+                    generate_single_model_report(
                         results_dir=output_dir,
                         metrics_summary_path=output_dir / 'metrics_summary.json',
                         template_dir=Path('templates'),
@@ -670,3 +728,18 @@ class EvaluationPipeline:
         # Round threshold to 2 decimals for stable slider labels
         df['threshold'] = df['threshold'].round(2)
         return df
+    
+    def _convert_deciles_for_plotting(self, calibration_results) -> List[Dict[str, float]]:
+        """Convert calibration deciles to format suitable for plotting."""
+        deciles_list = []
+        if hasattr(calibration_results, 'deciles') and isinstance(calibration_results.deciles, dict):
+            n_bins = len(calibration_results.deciles.get('n', []))
+            for i in range(n_bins):
+                decile = {}
+                for key, values in calibration_results.deciles.items():
+                    if isinstance(values, list) and len(values) > i:
+                        decile[key] = values[i]
+                deciles_list.append(decile)
+        else:
+            deciles_list = calibration_results.deciles if hasattr(calibration_results, 'deciles') else []
+        return deciles_list

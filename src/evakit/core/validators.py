@@ -6,7 +6,7 @@ from typing import Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from config import DataValidationResult, PredictionType
+from ..config import DataValidationResult, PredictionType
 
 logger = logging.getLogger(__name__)
 

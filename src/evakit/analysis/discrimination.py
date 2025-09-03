@@ -14,8 +14,61 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from sklearn.metrics import auc, precision_recall_curve, roc_auc_score, roc_curve
 
-from config import DiscriminationResults, PredictionType, ThresholdMetrics
-from metrics import MetricsCalculator
+from ..config import DiscriminationResults, ThresholdMetrics, PredictionType
+from ..core.metrics import MetricsCalculator
+
+
+def _downsample_curve(x: np.ndarray, y: np.ndarray, thresholds: np.ndarray = None, max_points: int = 10000) -> tuple:
+    """Downsample curve points to max_points at equal intervals while preserving key points.
+    
+    Args:
+        x: X-axis values (e.g., FPR, recall)
+        y: Y-axis values (e.g., TPR, precision)  
+        thresholds: Corresponding threshold values (optional)
+        max_points: Maximum number of points to keep
+        
+    Returns:
+        Tuple of downsampled (x, y, thresholds) arrays
+    """
+    if len(x) <= max_points:
+        return x, y, thresholds
+    
+    # Convert to numpy arrays for consistent indexing
+    x = np.asarray(x)
+    y = np.asarray(y)
+    if thresholds is not None:
+        thresholds = np.asarray(thresholds)
+    
+    n_points = len(x)
+    
+    # Always keep first and last points
+    indices = [0]
+    
+    # Add equally spaced points in between
+    if max_points > 2:
+        step = (n_points - 1) / (max_points - 1)
+        for i in range(1, max_points - 1):
+            idx = int(i * step)
+            indices.append(idx)
+    
+    # Always keep last point
+    indices.append(n_points - 1)
+    
+    # Remove duplicates and sort
+    indices = sorted(set(indices))
+    
+    x_sampled = x[indices]
+    y_sampled = y[indices]
+    
+    # Handle thresholds array which may be shorter (common with precision_recall_curve)
+    if thresholds is not None:
+        # Adjust indices for potentially shorter thresholds array
+        threshold_indices = [min(idx, len(thresholds) - 1) for idx in indices]
+        thresholds_sampled = thresholds[threshold_indices]
+    else:
+        thresholds_sampled = None
+    
+    return x_sampled, y_sampled, thresholds_sampled
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +136,13 @@ class DiscriminationAnalyzer:
             # Calculate PR curve and AUC
             precision, recall, pr_thresholds = precision_recall_curve(y_true, y_pred)
             pr_auc_score = float(auc(recall, precision))
+            
+            # Downsample curves to reduce storage overhead while maintaining smoothness
+            logger.info(f"Downsampling ROC curve from {len(fpr)} to max 10,000 points")
+            fpr, tpr, roc_thresholds = _downsample_curve(fpr, tpr, roc_thresholds, max_points=10000)
+            
+            logger.info(f"Downsampling PR curve from {len(precision)} to max 10,000 points")
+            recall, precision, pr_thresholds = _downsample_curve(recall, precision, pr_thresholds, max_points=10000)
 
             # Optional bootstrap CIs for ROC/PR
             if bootstrap_enabled and n_bootstraps > 0:
@@ -93,14 +153,16 @@ class DiscriminationAnalyzer:
                     tpr_samples = []
                     # PR: interpolate precision at base recall
                     prec_samples = []
-                    # Precompute base arrays for interpolation
+                    # Precompute base arrays for interpolation (use downsampled curves)
                     base_fpr = np.asarray(fpr)
                     base_recall = np.asarray(recall)
                     # Ensure monotonic increasing for recall for interpolation
                     order_recall = np.argsort(base_recall)
                     base_recall_sorted = base_recall[order_recall]
+                    # Use 20k samples per bootstrap iteration, or dataset size if smaller
+                    bootstrap_sample_size = min(20000, n)
                     for _ in range(int(n_bootstraps)):
-                        idx = rng.randint(0, n, size=n)
+                        idx = rng.randint(0, n, size=bootstrap_sample_size)
                         yt = y_true[idx]
                         yp = y_pred[idx]
                         # ROC for sample

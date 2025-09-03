@@ -18,7 +18,7 @@ from sklearn.linear_model import LogisticRegression
 from statsmodels.api import families, GLM
 import statsmodels.api as sm
 
-from config import CalibrationResults, PredictionType, CalibrationTestConfig
+from ..config import CalibrationResults, PredictionType, CalibrationTestConfig
 
 logger = logging.getLogger(__name__)
 
@@ -295,56 +295,45 @@ class CalibrationAnalyzer:
         """
         try:
             # Create bins based on predicted probabilities
-            bins = pd.qcut(y_pred, q=n_bins, duplicates='drop')
+            if len(np.unique(y_pred)) < n_bins:
+                logger.warning(f"Number of unique predictions ({len(np.unique(y_pred))}) is less than n_bins ({n_bins}). Hosmer-Lemeshow test may be unreliable.")
             
+            bins = pd.qcut(y_pred, q=n_bins, duplicates='drop', labels=False)
+            n_groups = len(np.unique(bins))
+
+            if n_groups < 2:
+                logger.warning("Could not form at least 2 groups for Hosmer-Lemeshow test. Skipping.")
+                return None, None
+
             # Calculate observed and expected for each bin
-            observed_events = []
-            expected_events = []
-            observed_non_events = []
-            expected_non_events = []
+            df = pd.DataFrame({'y_true': y_true, 'y_pred': y_pred, 'bin': bins})
+            grouped = df.groupby('bin')
+
+            observed_events = grouped['y_true'].sum().values
+            expected_events = grouped['y_pred'].sum().values
+            n_in_bin = grouped.size().values
             
-            for bin_label in bins.cat.categories:
-                mask = bins == bin_label
-                
-                obs_events = y_true[mask].sum()
-                exp_events = y_pred[mask].sum()
-                n_in_bin = mask.sum()
-                
-                observed_events.append(obs_events)
-                expected_events.append(exp_events)
-                observed_non_events.append(n_in_bin - obs_events)
-                expected_non_events.append(n_in_bin - exp_events)
-            
+            observed_non_events = n_in_bin - observed_events
+            expected_non_events = n_in_bin - expected_events
+
             # Calculate Hosmer-Lemeshow statistic
-            observed_events = np.array(observed_events)
-            expected_events = np.array(expected_events)
-            observed_non_events = np.array(observed_non_events)
-            expected_non_events = np.array(expected_non_events)
-            
-            # Avoid division by zero
-            mask_events = expected_events > 0
-            mask_non_events = expected_non_events > 0
-            
-            hl_statistic = 0.0
-            if mask_events.any():
-                hl_statistic += np.sum(
-                    (observed_events[mask_events] - expected_events[mask_events]) ** 2
-                    / expected_events[mask_events]
-                )
-            if mask_non_events.any():
-                hl_statistic += np.sum(
-                    (observed_non_events[mask_non_events] - expected_non_events[mask_non_events]) ** 2
-                    / expected_non_events[mask_non_events]
-                )
-            
-            # Calculate p-value (chi-square distribution with n_bins - 2 degrees of freedom)
-            dof = len(bins.cat.categories) - 2
-            p_value = 1 - stats.chi2.cdf(hl_statistic, dof)
-            
-            logger.info(f"Hosmer-Lemeshow test: statistic={hl_statistic:.2f}, p-value={p_value:.4f}")
-            
+            hl_statistic = (
+                np.sum((observed_events - expected_events)**2 / expected_events) +
+                np.sum((observed_non_events - expected_non_events)**2 / expected_non_events)
+            )
+
+            # Degrees of freedom is number of groups minus 2
+            dof = n_groups - 2
+            if dof <= 0:
+                logger.warning(f"Degrees of freedom is not positive ({dof}). Hosmer-Lemeshow test cannot be computed.")
+                return None, None
+
+            p_value = stats.chi2.sf(hl_statistic, dof)
+
+            logger.info(f"Hosmer-Lemeshow test: statistic={hl_statistic:.2f}, p-value={p_value:.4f}, df={dof}")
+
             return float(hl_statistic), float(p_value)
-            
+
         except Exception as e:
             logger.warning(f"Hosmer-Lemeshow test failed: {e}")
             return None, None

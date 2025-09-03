@@ -24,6 +24,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from config import EvalConfig, ModelMetadata, ModelType, CalibrationTestConfig
 from evaluation_pipeline import EvaluationPipeline
+from cli_simple import create_comprehensive_calibration_config
 
 
 class EvaKitGUI(tk.Tk):
@@ -167,7 +168,7 @@ class EvaKitGUI(tk.Tk):
         # Row E
         ttk.Checkbutton(lf, text="Cross-Validated Calibration", variable=self.ct_cv).grid(row=4, column=0, sticky=tk.W, **pad)
         ttk.Label(lf, text="Bootstraps:").grid(row=4, column=1, sticky=tk.E, **pad)
-        ttk.Spinbox(lf, from_=100, to=10000, increment=100, textvariable=self.n_bootstraps_var, width=8).grid(row=4, column=2, sticky=tk.W, **pad)
+        ttk.Label(lf, text="1000 (Expert Config)", foreground="blue").grid(row=4, column=2, sticky=tk.W, **pad)
         # Row F
         ttk.Label(lf, text="CI level:").grid(row=5, column=1, sticky=tk.E, **pad)
         ttk.Entry(lf, textvariable=self.bootstrap_ci_var, width=8).grid(row=5, column=2, sticky=tk.W, **pad)
@@ -307,24 +308,28 @@ class EvaKitGUI(tk.Tk):
             ])
             cal_tests: Optional[CalibrationTestConfig] = None
             if tests_selected:
-                cal_tests = CalibrationTestConfig(
-                    ece=self.ct_ece.get(),
-                    mce=self.ct_mce.get(),
-                    brier_decomposition=self.ct_brier_decomp.get(),
-                    spiegelhalter=self.ct_spiegelhalter.get(),
-                    cox_calibration=self.ct_cox.get(),
-                    ici=self.ct_ici.get(),
-                    risk_stratified=self.ct_risk_strat.get(),
-                    calibration_belt=self.ct_belt.get(),
-                    bootstrap_cis=self.ct_bootstrap.get(),
-                    recalibration_assessment=self.ct_recal.get(),
-                    subgroup_calibration=self.ct_subgroup.get(),
-                    net_benefit_calibration=self.ct_nb_cal.get(),
-                    cross_validated_calibration=self.ct_cv.get(),
-                    n_bootstraps=int(self.n_bootstraps_var.get()),
-                    bootstrap_confidence=float(self.bootstrap_ci_var.get()),
-                    bootstrap_seed=int(self.bootstrap_seed_var.get()),
+                # Use expert-optimized bootstrap configuration 
+                cal_tests = create_comprehensive_calibration_config(
+                    bootstrap_enabled=self.ct_bootstrap.get()
                 )
+                
+                # Override specific calibration tests based on GUI selections
+                cal_tests.ece = self.ct_ece.get()
+                cal_tests.mce = self.ct_mce.get()
+                cal_tests.brier_decomposition = self.ct_brier_decomp.get()
+                cal_tests.spiegelhalter = self.ct_spiegelhalter.get()
+                cal_tests.cox_calibration = self.ct_cox.get()
+                cal_tests.ici = self.ct_ici.get()
+                cal_tests.risk_stratified = self.ct_risk_strat.get()
+                cal_tests.calibration_belt = self.ct_belt.get()
+                cal_tests.recalibration_assessment = self.ct_recal.get()
+                cal_tests.subgroup_calibration = self.ct_subgroup.get()
+                cal_tests.net_benefit_calibration = self.ct_nb_cal.get()
+                cal_tests.cross_validated_calibration = self.ct_cv.get()
+                
+                # Keep user-configurable confidence level and seed
+                cal_tests.bootstrap_confidence = float(self.bootstrap_ci_var.get())
+                cal_tests.bootstrap_seed = int(self.bootstrap_seed_var.get())
 
             config = EvalConfig(
                 thresholds=thresholds,

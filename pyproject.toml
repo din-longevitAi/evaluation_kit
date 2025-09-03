@@ -1,9 +1,11 @@
 [project]
 name = "evakit"
-version = "0.1.0"
-description = "Universal Model Evaluation Pipeline for Binary Classification"
-authors = [{name = "EvaKit Team"}]
+version = "1.0.0"
+description = "Production-ready clinical ML evaluation pipeline with regulatory compliance and memory optimization"
+authors = [{name = "EvaKit Team", email = "team@evakit.dev"}]
 readme = "README.md"
+license = {text = "MIT"}
+keywords = ["clinical-ml", "medical-ai", "model-evaluation", "regulatory-compliance", "healthcare"]
 requires-python = ">=3.9,<3.9.7 || >3.9.7,<4.0"
 dependencies = [
     "pandas>=2.0.0",
@@ -21,13 +23,13 @@ dependencies = [
 ]
 
 [project.scripts]
-evakit = "cli_simple:main"
+evakit = "src.evakit.cli.main:main"
 
 [project.optional-dependencies]
 kaleido = ["kaleido>=0.2.1"]
 
 [tool.poetry]
-packages = [{include = ".", from = "."}]
+packages = [{include = "evakit", from = "src"}]
 
 [tool.poetry.group.dev.dependencies]
 # Testing

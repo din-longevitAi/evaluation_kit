@@ -182,7 +182,7 @@ class DiscriminationResults(BaseModel):
 class EvaluationResults(BaseModel):
     """Complete evaluation results."""
 
-    metadata: Any = Field(..., description="Model metadata")
+    metadata: ModelMetadata = Field(..., description="Model metadata")
     validation: DataValidationResult = Field(..., description="Data validation results")
     discrimination: DiscriminationResults = Field(..., description="Discrimination analysis results")
     calibration: CalibrationResults = Field(..., description="Calibration analysis results")
@@ -191,7 +191,7 @@ class EvaluationResults(BaseModel):
     sensitivity_threshold_metrics: Optional[ThresholdMetrics] = Field(None, description="Metrics at sensitivity threshold")
     decision_curve: Dict[str, np.ndarray] = Field(..., description="Decision curve analysis data")
     
-    model_config = {"arbitrary_types_allowed": True, "validate_assignment": False, "extra": "allow", "from_attributes": True}
+    model_config = {"arbitrary_types_allowed": True, "validate_assignment": True, "extra": "allow"}
 
 
 # =============================================================================

@@ -19,7 +19,7 @@ from sklearn.metrics import roc_auc_score, roc_curve
 from sklearn.utils import resample
 from numpy.linalg import LinAlgError
 
-from config import StatisticalTestResult, EvaluationResults, CalibrationResults
+from ..config import StatisticalTestResult, EvaluationResults, CalibrationResults
 
 logger = logging.getLogger(__name__)
 
@@ -223,13 +223,15 @@ class StatisticalComparisonAnalyzer:
             # Calculate observed metric difference
             observed_diff = self._calculate_metric_difference(y_true, y_pred1, y_pred2, metric)
             
-            # Bootstrap sampling
+            # Bootstrap sampling with fixed sample size
             bootstrap_diffs = []
             n_samples = len(y_true)
+            # Use 20k samples per bootstrap iteration, or dataset size if smaller
+            bootstrap_sample_size = min(20000, n_samples)
             
             for _ in range(n_bootstrap):
-                # Resample with replacement
-                indices = self.rng.choice(n_samples, size=n_samples, replace=True)
+                # Resample with replacement using fixed sample size
+                indices = self.rng.choice(n_samples, size=bootstrap_sample_size, replace=True)
                 y_boot = y_true[indices]
                 y_pred1_boot = y_pred1[indices]
                 y_pred2_boot = y_pred2[indices]

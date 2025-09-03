@@ -22,19 +22,25 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from config import (
+from ..config import (
     ComparisonMetadata, ComparisonResults, ComparisonSummary, ComparisonType,
     EvalConfig, EvaluationResults, ModelMetadata, PerformanceDifference
 )
-from evaluation_pipeline import EvaluationPipeline
-from statistical_comparison import StatisticalComparisonAnalyzer
-from comparison_visualization import (
+from ..core.pipeline import EvaluationPipeline
+from .statistical import StatisticalComparisonAnalyzer
+from ..utils.memory import (
+    MemoryMonitor, 
+    memory_efficient_processing,
+    determine_dataset_size_strategy
+)
+from ..utils.streaming import should_use_streaming_processing
+from ..visualization.comparison import (
     plot_roc_comparison, plot_pr_comparison, plot_decision_curve_comparison,
     create_performance_difference_heatmap, create_threshold_performance_matrix,
     create_statistical_tests_display
 )
-from comparison_report import generate_comparison_report
-from validators import DataValidator
+from ..reporting.comparison import generate_comparison_report
+from ..core.validators import DataValidator
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +88,7 @@ class ComparisonPipeline:
         self.enable_statistical_tests = enable_statistical_tests
         self.individual_pipeline = EvaluationPipeline(config)
         self.validator = DataValidator(add_id_if_missing=True)
+        self.memory_monitor = MemoryMonitor()
         
         if enable_statistical_tests:
             self.statistical_analyzer = StatisticalComparisonAnalyzer(random_state=42)
@@ -127,8 +134,16 @@ class ComparisonPipeline:
         
         # Load and validate input files
         try:
-            model1_df = pd.read_csv(model1_file)
-            model2_df = pd.read_csv(model2_file)
+            # Handle both CSV and Parquet formats
+            if str(model1_file).lower().endswith('.parquet'):
+                model1_df = pd.read_parquet(model1_file)
+            else:
+                model1_df = pd.read_csv(model1_file)
+                
+            if str(model2_file).lower().endswith('.parquet'):
+                model2_df = pd.read_parquet(model2_file)
+            else:
+                model2_df = pd.read_csv(model2_file)
         except Exception as e:
             raise ValueError(f"Failed to load prediction files: {e}")
         
@@ -145,41 +160,91 @@ class ComparisonPipeline:
         for dir_path in [model1_dir, model2_dir, comparison_dir]:
             dir_path.mkdir(parents=True, exist_ok=True)
         
-        # Run individual evaluations
+        # Run individual evaluations with memory-efficient sequential processing
         logger.info("Running individual model evaluations...")
+        n_samples = len(model1_df)
+        dataset_strategy = determine_dataset_size_strategy(n_samples)
         
         # Set output directories for individual evaluations
         original_output_dir = self.config.output_dir
         
-        try:
-            # Evaluate Model 1
-            self.config.output_dir = model1_dir
-            model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
-            
-            # Evaluate Model 2
-            self.config.output_dir = model2_dir
-            model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
-            
-        finally:
-            # Restore original output directory
-            self.config.output_dir = original_output_dir
+        with memory_efficient_processing("Model Comparison - Sequential Evaluation") as monitor:
+            try:
+                # Phase 1: Evaluate Model 1 with memory monitoring
+                logger.info(f"Evaluating Model 1 ({model1_metadata.name}) - {n_samples:,} samples")
+                monitor.log_memory_usage("Before Model 1 evaluation")
+                
+                self.config.output_dir = model1_dir
+                model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
+                
+                # Save Model 1 results immediately and clear from memory
+                self.individual_pipeline.save_results(model1_results, model1_dir)
+                monitor.log_memory_usage("After Model 1 evaluation and save")
+                
+                # Force garbage collection and clear model1_df if large dataset
+                if should_use_streaming_processing(n_samples):
+                    del model1_df  # Free memory from model1 data
+                    monitor.force_gc()
+                    monitor.log_memory_usage("After Model 1 cleanup")
+                
+                # Phase 2: Evaluate Model 2 with memory monitoring
+                logger.info(f"Evaluating Model 2 ({model2_metadata.name}) - {n_samples:,} samples")
+                monitor.log_memory_usage("Before Model 2 evaluation")
+                
+                self.config.output_dir = model2_dir
+                model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
+                
+                # Save Model 2 results immediately
+                self.individual_pipeline.save_results(model2_results, model2_dir)
+                monitor.log_memory_usage("After Model 2 evaluation and save")
+                
+                # Clear model2_df for large datasets
+                if should_use_streaming_processing(n_samples):
+                    del model2_df
+                    monitor.force_gc()
+                    monitor.log_memory_usage("After Model 2 cleanup")
+                
+            finally:
+                # Restore original output directory
+                self.config.output_dir = original_output_dir
         
-        # Save individual results
-        logger.info("Saving individual evaluation results...")
-        self.individual_pipeline.save_results(model1_results, model1_dir)
-        self.individual_pipeline.save_results(model2_results, model2_dir)
+        monitor.log_memory_usage("End Model Comparison - Sequential Evaluation")
+        logger.info("Individual evaluation results saved during sequential processing")
         
-        # Compute comparison analysis
-        logger.info("Computing performance differences...")
-        performance_differences = self._compute_performance_differences(model1_results, model2_results)
-        
-        # Run statistical tests if enabled
-        statistical_tests = {}
+        # Run statistical tests before memory cleanup if enabled
+        statistical_tests = None
         if self.enable_statistical_tests:
             logger.info("Running statistical significance tests...")
-            statistical_tests = self._run_statistical_tests(
-                model1_df, model2_df, model1_results, model2_results
-            )
+            # Reload data if it was cleaned up for large datasets
+            if should_use_streaming_processing(n_samples):
+                try:
+                    # Reload minimal data needed for statistical tests
+                    if str(model1_file).lower().endswith('.parquet'):
+                        model1_df_stats = pd.read_parquet(model1_file)[['actual', 'predicted']]
+                        model2_df_stats = pd.read_parquet(model2_file)[['actual', 'predicted']]
+                    else:
+                        model1_df_stats = pd.read_csv(model1_file)[['actual', 'predicted']]
+                        model2_df_stats = pd.read_csv(model2_file)[['actual', 'predicted']]
+                    
+                    statistical_tests = self._run_statistical_tests(
+                        model1_df_stats, model2_df_stats, model1_results, model2_results
+                    )
+                    
+                    # Clean up stats dataframes
+                    del model1_df_stats, model2_df_stats
+                    monitor.force_gc()
+                except Exception as e:
+                    logger.warning(f"Statistical tests failed after memory cleanup: {e}")
+                    statistical_tests = None
+            else:
+                # Use existing dataframes for smaller datasets
+                statistical_tests = self._run_statistical_tests(
+                    model1_df, model2_df, model1_results, model2_results
+                )
+        
+        # Generate performance differences
+        logger.info("Computing performance differences...")
+        performance_differences = self._compute_performance_differences(model1_results, model2_results)
         
         # Generate comparison summary
         logger.info("Generating comparison summary...")
@@ -291,40 +356,94 @@ class ComparisonPipeline:
         for dir_path in [model1_dir, model2_dir, comparison_dir]:
             dir_path.mkdir(parents=True, exist_ok=True)
         
-        # Run individual evaluations
+        # Run individual evaluations with memory-efficient sequential processing  
         logger.info("Running individual model evaluations...")
+        n_samples = len(model1_df)
+        dataset_strategy = determine_dataset_size_strategy(n_samples)
         
         original_output_dir = self.config.output_dir
         
-        try:
-            # Evaluate Model 1
-            self.config.output_dir = model1_dir
-            model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
-            
-            # Evaluate Model 2
-            self.config.output_dir = model2_dir
-            model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
-            
-        finally:
-            # Restore original output directory
-            self.config.output_dir = original_output_dir
+        with memory_efficient_processing("Multi-Model Comparison - Sequential Evaluation") as monitor:
+            try:
+                # Phase 1: Evaluate Model 1 with memory monitoring
+                logger.info(f"Evaluating Model 1 ({model1_metadata.name}) - {n_samples:,} samples")
+                monitor.log_memory_usage("Before Model 1 evaluation")
+                
+                self.config.output_dir = model1_dir
+                model1_results = self.individual_pipeline.run_complete_evaluation(model1_df, model1_metadata)
+                
+                # Save Model 1 results immediately and clear from memory
+                self.individual_pipeline.save_results(model1_results, model1_dir)
+                monitor.log_memory_usage("After Model 1 evaluation and save")
+                
+                # Force garbage collection and clear model1_df for large datasets
+                if should_use_streaming_processing(n_samples):
+                    del model1_df  # Free memory from model1 data
+                    monitor.force_gc()
+                    monitor.log_memory_usage("After Model 1 cleanup")
+                
+                # Phase 2: Evaluate Model 2 with memory monitoring
+                logger.info(f"Evaluating Model 2 ({model2_metadata.name}) - {n_samples:,} samples")
+                monitor.log_memory_usage("Before Model 2 evaluation")
+                
+                self.config.output_dir = model2_dir
+                model2_results = self.individual_pipeline.run_complete_evaluation(model2_df, model2_metadata)
+                
+                # Save Model 2 results immediately
+                self.individual_pipeline.save_results(model2_results, model2_dir)
+                monitor.log_memory_usage("After Model 2 evaluation and save")
+                
+                # Clear model2_df for large datasets
+                if should_use_streaming_processing(n_samples):
+                    del model2_df
+                    monitor.force_gc()
+                    monitor.log_memory_usage("After Model 2 cleanup")
+                
+            finally:
+                # Restore original output directory
+                self.config.output_dir = original_output_dir
         
-        # Save individual results
-        self.individual_pipeline.save_results(model1_results, model1_dir)
-        self.individual_pipeline.save_results(model2_results, model2_dir)
+        monitor.log_memory_usage("End Model Comparison - Sequential Evaluation")
+        logger.info("Individual evaluation results saved during sequential processing")
         
-        # Compute comparison analysis
-        performance_differences = self._compute_performance_differences(model1_results, model2_results)
-        
-        # Run statistical tests if enabled
-        statistical_tests = {}
+        # Run statistical tests before memory cleanup if enabled
+        statistical_tests = None
         if self.enable_statistical_tests:
             logger.info("Running statistical significance tests...")
-            statistical_tests = self._run_statistical_tests(
-                model1_df, model2_df, model1_results, model2_results
-            )
+            # Reload data if it was cleaned up for large datasets
+            if should_use_streaming_processing(n_samples):
+                try:
+                    # Reload minimal data needed for statistical tests from original multi-model file
+                    if str(multi_model_file).lower().endswith('.parquet'):
+                        temp_df = pd.read_parquet(multi_model_file)
+                    else:
+                        temp_df = pd.read_csv(multi_model_file)
+                    
+                    model1_df_stats = temp_df[temp_df['model_name'] == model1_name][['actual', 'predicted']].copy()
+                    model2_df_stats = temp_df[temp_df['model_name'] == model2_name][['actual', 'predicted']].copy()
+                    del temp_df  # Clean up immediately
+                    
+                    statistical_tests = self._run_statistical_tests(
+                        model1_df_stats, model2_df_stats, model1_results, model2_results
+                    )
+                    
+                    # Clean up stats dataframes
+                    del model1_df_stats, model2_df_stats
+                except Exception as e:
+                    logger.warning(f"Statistical tests failed after memory cleanup: {e}")
+                    statistical_tests = None
+            else:
+                # Use existing dataframes for smaller datasets
+                statistical_tests = self._run_statistical_tests(
+                    model1_df, model2_df, model1_results, model2_results
+                )
+        
+        # Generate performance differences
+        logger.info("Computing performance differences...")
+        performance_differences = self._compute_performance_differences(model1_results, model2_results)
         
         # Generate comparison summary
+        logger.info("Generating comparison summary...")
         comparison_summary = self._generate_comparison_summary(
             model1_results, model2_results, performance_differences, comparison_metadata, statistical_tests
         )
@@ -487,6 +606,9 @@ class ComparisonPipeline:
         y_pred2 = model2_df['predicted'].values
         
         # Run comprehensive statistical comparison
+        # Fixed bootstrap iterations as per expert consultation
+        bootstrap_samples = 1000
+            
         return self.statistical_analyzer.comprehensive_comparison(
             y_true=y_true,
             y_pred1=y_pred1,
@@ -494,7 +616,7 @@ class ComparisonPipeline:
             results1=model1_results,
             results2=model2_results,
             include_bootstrap=True,
-            bootstrap_samples=500  # Reduced for performance
+            bootstrap_samples=bootstrap_samples
         )
     
     def _generate_comparison_summary(

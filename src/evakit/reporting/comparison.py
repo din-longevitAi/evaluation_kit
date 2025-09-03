@@ -11,7 +11,7 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from config import ComparisonResults, EvaluationResults
+from ..config import ComparisonResults, EvaluationResults
 
 logger = logging.getLogger(__name__)
 
@@ -207,24 +207,25 @@ def _load_individual_model_plots(output_dir: Path, model_name: str) -> Dict[str,
         logger.warning(f"Model directory not found: {model_dir}")
         return plots
     
-    # Direct HTML files (embedded content)
+    # Direct HTML files (embedded content) - these are in plots/ subdirectory
+    plots_subdir = model_dir / 'plots'
     direct_files = {
         'fig_roc': 'roc.html',
         'fig_pr': 'pr.html', 
         'fig_hist': 'hist_scores.html',
-        'fig_reliability': 'reliability.html',
         'fig_confusion': 'confusion_matrix.html',
         'fig_dca': 'decision_curve.html',
     }
     
     for plot_key, filename in direct_files.items():
-        file_path = model_dir / filename
+        file_path = plots_subdir / filename
         plots[plot_key] = _read_plot_file(file_path)
     
     # Subplot files (direct HTML content - better than iframes for reliability) 
     plots_subdir = model_dir / 'plots'
     if plots_subdir.exists():
         subplot_files = {
+            'fig_reliability': 'reliability.html',
             'fig_metrics_evolution': 'metrics_evolution.html',
             'fig_risk_strat': 'risk_stratification.html',
             'fig_clinical_decision_impact': 'clinical_decision_impact.html',

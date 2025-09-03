@@ -12,14 +12,19 @@ from datetime import datetime
 
 import pandas as pd
 
-from evaluation_pipeline import EvaluationPipeline
-from comparison_pipeline import ComparisonPipeline
-from config import (
+from ..core.pipeline import EvaluationPipeline
+from ..analysis.comparison import ComparisonPipeline
+from ..config import (
     EvalConfig, ModelMetadata, ModelType, ComparisonMetadata, 
     ComparisonType, ComparisonPurpose, CalibrationTestConfig
 )
-from scripts.generate_sample_data import generate_realistic_sample_data
-from validators import DataValidator
+# Import generate_sample_data from scripts directory
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).parent.parent.parent.parent / 'scripts'))
+from generate_sample_data import generate_realistic_sample_data
+from ..core.validators import DataValidator
+from ..utils.memory import optimize_memory_usage
 
 # Configure logging
 logging.basicConfig(
@@ -28,22 +33,26 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-def create_comprehensive_calibration_config(bootstrap_enabled: bool = True) -> CalibrationTestConfig:
+def create_comprehensive_calibration_config(bootstrap_enabled: bool = True, n_samples: int = 20000) -> CalibrationTestConfig:
     """Create comprehensive calibration test configuration with all metrics enabled."""
+    # Fixed bootstrap iterations as per expert consultation
+    n_bootstraps = 1000 if bootstrap_enabled else 0
+        
     return CalibrationTestConfig(
         # Essential tests
-        ece=True,                    # Expected Calibration Error
-        mce=True,                    # Maximum Calibration Error  
-        brier_decomposition=True,    # Brier decomposition analysis
-        spiegelhalter=True,          # Spiegelhalter statistical test
-        cox_calibration=True,        # Cox Calibration test
+        brier_score=True,           # Brier score with baseline comparison
+        reliability_plot=True,      # Observed vs predicted calibration plot
+        calibration_slope=True,     # Logistic recalibration (intercept and slope)
         
-        # Advanced tests  
-        ici=True,                    # Integrated Calibration Index
+        # Statistical tests
+        hosmer_lemeshow=True,       # Hosmer-Lemeshow goodness of fit
+        spiegelhalter=True,         # Spiegelhalter's Z test
+        
+        # Advanced calibration
         risk_stratified=True,        # Risk-stratified calibration analysis
         
         # Bootstrap settings
-        n_bootstraps=1000 if bootstrap_enabled else 0,
+        n_bootstraps=n_bootstraps,
         bootstrap_confidence=0.95,
     )
 
@@ -115,6 +124,9 @@ def cmd_evaluate(args):
                 logger.info(f"Successfully loaded CSV file with {len(df)} rows")
             else:
                 raise ValueError(f"Unsupported file format: {args.input_file.suffix}. Use CSV or Parquet.")
+            
+            # Optimize memory usage
+            df = optimize_memory_usage(df)
         except Exception as e:
             logger.error(f"Failed to load input file {args.input_file}: {e}")
             raise
@@ -224,6 +236,7 @@ def cmd_compare_dual(args):
             else:
                 df1 = pd.read_csv(args.model1_file)
                 logger.info(f"Successfully loaded Model 1 CSV file with {len(df1)} rows")
+            df1 = optimize_memory_usage(df1)
         except Exception as e:
             logger.error(f"Failed to load model 1 file {args.model1_file}: {e}")
             raise
@@ -236,6 +249,7 @@ def cmd_compare_dual(args):
             else:
                 df2 = pd.read_csv(args.model2_file)
                 logger.info(f"Successfully loaded Model 2 CSV file with {len(df2)} rows")
+            df2 = optimize_memory_usage(df2)
         except Exception as e:
             logger.error(f"Failed to load model 2 file {args.model2_file}: {e}")
             raise
@@ -356,6 +370,7 @@ def cmd_compare_multi(args):
             else:
                 df = pd.read_csv(args.input_file)
                 logger.info(f"Successfully loaded multi-model CSV file with {len(df)} rows")
+            df = optimize_memory_usage(df)
         except Exception as e:
             logger.error(f"Failed to load input file {args.input_file}: {e}")
             raise
@@ -429,6 +444,7 @@ def cmd_validate(args):
             else:
                 df = pd.read_csv(args.input_file)
                 logger.info(f"Successfully loaded CSV file for validation with {len(df)} rows")
+            df = optimize_memory_usage(df)
         except Exception as e:
             logger.error(f"Failed to load file for validation {args.input_file}: {e}")
             raise

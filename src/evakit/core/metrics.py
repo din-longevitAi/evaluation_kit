@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 # Local config import (updated from previous ds_core path)
-from config import PredictionType, ThresholdMetrics
+from ..config import ThresholdMetrics, PredictionType
 
 logger = logging.getLogger(__name__)
 

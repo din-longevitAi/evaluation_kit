@@ -3,9 +3,14 @@
 import io
 import json
 import logging
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
+
+# Add project root to path to allow module imports
+project_root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(project_root))
 
 import pandas as pd
 import streamlit as st
@@ -17,6 +22,7 @@ from config import (
 from validators import DataValidator
 from evaluation_pipeline import EvaluationPipeline
 from comparison_pipeline import ComparisonPipeline
+from utils.memory import optimize_memory_usage
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -27,28 +33,49 @@ st.set_page_config(
     page_title="EvaKit - Model Evaluation Pipeline",
     page_icon="📊",
     layout="wide",
+    menu_items={
+        'About': "EvaKit - Professional Model Evaluation Pipeline"
+    }
 )
 
 
 def load_data(uploaded_file) -> Optional[pd.DataFrame]:
-    """Load data from uploaded file."""
+    """Load data from uploaded file with memory optimization."""
     try:
+        # Check file size first
+        file_size_mb = uploaded_file.size / (1024 * 1024)
+        if file_size_mb > 100:  # 100MB limit
+            st.warning(f"⚠️ Large file detected ({file_size_mb:.1f}MB). Loading with optimized settings...")
+        
         if uploaded_file.name.endswith(".parquet"):
             df = pd.read_parquet(uploaded_file)
         elif uploaded_file.name.endswith(".csv"):
-            df = pd.read_csv(uploaded_file)
+            # For large CSV files, use chunked reading for memory efficiency
+            if file_size_mb > 50:
+                df = pd.read_csv(uploaded_file, low_memory=True)
+            else:
+                df = pd.read_csv(uploaded_file)
         else:
             st.error("Unsupported file format. Please upload CSV or Parquet file.")
             return None
+        
+        # Optimize memory usage immediately
+        df = optimize_memory_usage(df)
+        
+        # Log memory usage for debugging
+        memory_mb = df.memory_usage(deep=True).sum() / (1024 * 1024)
+        logger.info(f"Loaded {len(df)} rows, memory usage: {memory_mb:.1f}MB")
+        
         return df
     except Exception as e:
         st.error(f"Error loading file: {str(e)}")
+        logger.error(f"Data loading error: {e}")
         return None
 
 
 def create_model_metadata_form() -> Optional[ModelMetadata]:
     """Create a form for model metadata input."""
-    st.subheader("📋 Model Information")
+    st.subheader("Model Information")
     
     # Initialize session state for model metadata
     if 'model_metadata' not in st.session_state:
@@ -58,9 +85,9 @@ def create_model_metadata_form() -> Optional[ModelMetadata]:
     
     # If already submitted, show summary and edit option
     if st.session_state.metadata_submitted and st.session_state.model_metadata:
-        st.success(f"✅ Model information saved for '{st.session_state.model_metadata.name}'")
+        st.success(f"Model information saved for '{st.session_state.model_metadata.name}'")
         
-        with st.expander("📋 Model Information Summary", expanded=False):
+        with st.expander("Model Information Summary", expanded=False):
             st.write(f"**Name:** {st.session_state.model_metadata.name}")
             st.write(f"**Type:** {st.session_state.model_metadata.model_type.value.replace('_', ' ').title()}")
             if st.session_state.model_metadata.version:
@@ -70,7 +97,7 @@ def create_model_metadata_form() -> Optional[ModelMetadata]:
             if st.session_state.model_metadata.features:
                 st.write(f"**Features:** {', '.join(st.session_state.model_metadata.features[:5])}{'...' if len(st.session_state.model_metadata.features) > 5 else ''}")
         
-        if st.button("✏️ Edit Model Information"):
+        if st.button("Edit Model Information"):
             st.session_state.metadata_submitted = False
             st.rerun()
         
@@ -83,35 +110,30 @@ def create_model_metadata_form() -> Optional[ModelMetadata]:
         with col1:
             model_name = st.text_input(
                 "Model Name*", 
-                placeholder="e.g., CVD_Risk_Model_v2.1",
-                help="Unique identifier for this model"
+                placeholder="e.g., CVD_Risk_Model_v2.1"
             )
             
             model_type = st.selectbox(
                 "Model Type",
                 options=[t.value for t in ModelType],
-                format_func=lambda x: x.replace('_', ' ').title(),
-                help="Type of machine learning algorithm used"
+                format_func=lambda x: x.replace('_', ' ').title()
             )
             
             version = st.text_input(
                 "Model Version",
-                placeholder="e.g., 2.1.0",
-                help="Version number or identifier"
+                placeholder="e.g., 2.1.0"
             )
         
         with col2:
             training_dataset = st.text_area(
                 "Training Dataset",
                 placeholder="e.g., UK Biobank 2019-2022, N=450k",
-                help="Description of the dataset used to train the model",
                 height=100
             )
             
             notes = st.text_area(
                 "Additional Notes",
                 placeholder="Any additional information about the model...",
-                help="Optional notes about model characteristics, limitations, etc.",
                 height=100
             )
         
@@ -120,11 +142,10 @@ def create_model_metadata_form() -> Optional[ModelMetadata]:
         features_input = st.text_area(
             "Model Features",
             placeholder="Enter features one per line or comma-separated:\nage\ngender\nsmoking_status\nsbp\ndbp\ntotal_cholesterol",
-            help="List the features/variables used in the model",
             height=120
         )
         
-        submitted = st.form_submit_button("💾 Save Model Information", use_container_width=True)
+        submitted = st.form_submit_button("Save Model Information", use_container_width=True, type="primary")
         
         if submitted:
             if not model_name:
@@ -179,32 +200,17 @@ def create_evaluation_config_form() -> Optional[EvalConfig]:
             st.write(f"**Calibration Bins:** {config.n_bins}")
             st.write(f"**Bootstrap Enabled:** {config.bootstrap_enabled}")
         
-        if st.button("✏️ Edit Configuration"):
+        if st.button("Edit Configuration"):
             st.session_state.config_submitted = False
             st.rerun()
         
         return st.session_state.eval_config
     
     # Show configuration form
-    with st.expander("📊 Threshold and Calibration Settings", expanded=True):
+    with st.expander("Calibration Settings", expanded=True):
         col1, col2 = st.columns(2)
         
         with col1:
-            # Custom thresholds
-            threshold_input = st.text_input(
-                "Decision Thresholds",
-                value="0.05, 0.075, 0.10, 0.15, 0.20",
-                help="Comma-separated list of thresholds to evaluate",
-                key="threshold_input"
-            )
-            
-            # Process thresholds
-            try:
-                thresholds = [float(t.strip()) for t in threshold_input.split(',')]
-            except ValueError:
-                st.error("Invalid threshold format. Use comma-separated decimals.")
-                thresholds = [0.05, 0.075, 0.10, 0.15, 0.20]
-            
             sensitivity_target = st.slider(
                 "Sensitivity Target",
                 min_value=0.80,
@@ -212,48 +218,63 @@ def create_evaluation_config_form() -> Optional[EvalConfig]:
                 value=0.95,
                 step=0.01,
                 format="%.2f",
-                help="Target sensitivity for threshold selection (e.g., 0.95 = miss ≤5% of cases)",
                 key="sensitivity_target"
             )
         
         with col2:
             n_bins = st.slider(
-                "Number of Calibration Bins",
+                "Calibration Bins",
                 min_value=5,
                 max_value=20,
                 value=10,
-                help="Number of bins for calibration analysis (deciles = 10)",
                 key="n_bins"
             )
             
             save_png = st.checkbox(
-                "Save Plots as PNG",
+                "Save PNG Plots",
                 value=True,
-                help="Save plots as PNG files in addition to interactive HTML",
                 key="save_png"
             )
     
-    # Information about comprehensive analysis
-    with st.expander("📊 Comprehensive Analysis Included", expanded=False):
-        st.info("""
-        **All advanced calibration metrics are automatically included:**
+    # Advanced settings expander (collapsed by default)
+    with st.expander("Advanced Settings", expanded=False):
+        st.markdown("**Note:** These settings affect intermediate analysis files but not the main evaluation report.")
         
-        **Essential Metrics:**
-        • Expected Calibration Error (ECE) & Maximum Calibration Error (MCE)
-        • Brier Score Decomposition (Reliability, Resolution)
-        • Spiegelhalter Statistical Test with p-values
-        • Cox Calibration Test (Intercept & Slope Analysis)
+        # Custom thresholds
+        threshold_input = st.text_input(
+            "Custom Decision Thresholds",
+            value="0.05, 0.075, 0.10, 0.15, 0.20",
+            help="Comma-separated thresholds for detailed threshold analysis (affects CSV exports and interactive plots)",
+            key="threshold_input"
+        )
         
-        **Advanced Metrics:**
-        • Integrated Calibration Index (ICI) - Overall consistency measure
-        • Risk-Stratified Calibration - Performance across risk quartiles
-        • Bootstrap Confidence Intervals (1000 samples)
+        # Process thresholds
+        try:
+            thresholds = [float(t.strip()) for t in threshold_input.split(',')]
+        except ValueError:
+            st.error("Invalid threshold format. Use comma-separated decimals.")
+            thresholds = [0.05, 0.075, 0.10, 0.15, 0.20]
+    
+    # Bootstrap settings expander
+    with st.expander("Bootstrap Settings", expanded=True):
+        bootstrap_enabled = st.checkbox(
+            "Enable Bootstrap",
+            value=True,
+            key="bootstrap_enabled"
+        )
         
-        **Fixed Settings:** DCA Max Threshold = 1.0, Bootstrap Enabled, Verbose Output
-        """)
+        n_bootstraps = st.number_input(
+            "Bootstrap Samples",
+            min_value=50,
+            max_value=10000,
+            value=1000,
+            step=50,
+            disabled=not bootstrap_enabled,
+            key="n_bootstraps"
+        )
 
     # Save configuration button
-    if st.button("💾 Save Configuration", type="primary", use_container_width=True):
+    if st.button("Save Configuration", type="primary", use_container_width=True):
         # Create comprehensive calibration configuration with all advanced metrics enabled
         calibration_config = CalibrationTestConfig(
             # Essential tests
@@ -267,9 +288,9 @@ def create_evaluation_config_form() -> Optional[EvalConfig]:
             ici=True,                    # Integrated Calibration Index
             risk_stratified=True,        # Risk-stratified calibration analysis
             
-            # Bootstrap settings
-            bootstrap_cis=True,
-            n_bootstraps=1000,
+            # Bootstrap settings from UI controls
+            bootstrap_cis=bootstrap_enabled,
+            n_bootstraps=int(n_bootstraps) if bootstrap_enabled else 0,
             bootstrap_confidence=0.95,
             bootstrap_seed=42,
         )
@@ -280,7 +301,7 @@ def create_evaluation_config_form() -> Optional[EvalConfig]:
             dca_max_threshold=1.0,  # Fixed to 1.0
             n_bins=n_bins,
             hosmer_lemeshow_test=True,  # Enable by default
-            bootstrap_enabled=True,     # Enable by default
+            bootstrap_enabled=bootstrap_enabled,
             save_plots_as_png=save_png,
             verbose=True,              # Enable by default
             generate_report=True,       # Enable HTML report generation
@@ -366,20 +387,18 @@ def create_dual_model_metadata_forms() -> tuple[Optional[ModelMetadata], Optiona
             model2_notes = st.text_area("Model 2 Notes", key="m2_notes")
         
         # Comparison study information
-        st.markdown("#### 📈 Comparison Study")
+        st.markdown("#### Comparison Study")
         study_name = st.text_input(
             "Study/Comparison Name",
-            value=f"Comparison Study {datetime.now().strftime('%Y%m%d')}",
-            help="Name for this comparison study"
+            value=f"Comparison Study {datetime.now().strftime('%Y%m%d')}"
         )
         
         dataset_description = st.text_area(
             "Dataset Description",
-            value="Model comparison on evaluation dataset",
-            help="Brief description of the datasets being compared"
+            value="Model comparison on evaluation dataset"
         )
         
-        submitted = st.form_submit_button("💾 Save All Model Information", use_container_width=True)
+        submitted = st.form_submit_button("Save All Model Information", use_container_width=True, type="primary")
         
         if submitted:
             # Create Model 1 metadata
@@ -426,7 +445,7 @@ def create_dual_model_metadata_forms() -> tuple[Optional[ModelMetadata], Optiona
 def display_data_preview(df: pd.DataFrame, validation_result, show_header: bool = True):
     """Display data preview and validation results."""
     if show_header:
-        st.subheader("📊 Data Preview")
+        st.subheader("Data Preview")
     
     col1, col2 = st.columns([2, 1])
     
@@ -440,21 +459,21 @@ def display_data_preview(df: pd.DataFrame, validation_result, show_header: bool 
         st.metric("Prevalence", f"{validation_result.prevalence:.1%}")
         
         if validation_result.prediction_type == PredictionType.BINARY:
-            st.info("🔍 Detected **binary predictions** (0/1)")
+            st.info("Binary predictions (0/1)")
         else:
-            st.info("🔍 Detected **continuous predictions** (probabilities)")
+            st.info("Continuous predictions (probabilities)")
         
         if validation_result.has_model_column:
-            st.info(f"🏷️ **Multi-model data** detected: {validation_result.unique_models}")
+            st.info(f"Multi-model data: {validation_result.unique_models}")
     
     # Warnings and errors
     if validation_result.warnings:
-        st.warning("⚠️ **Warnings:**")
+        st.warning("Warnings:")
         for warning in validation_result.warnings:
             st.write(f"• {warning}")
     
     if validation_result.errors:
-        st.error("❌ **Errors:**")
+        st.error("Errors:")
         for error in validation_result.errors:
             st.write(f"• {error}")
 
@@ -493,7 +512,7 @@ def check_password():
     if "password_correct" not in st.session_state:
         # First run, show input for password
         st.text_input(
-            "🔐 Enter Password", 
+            "Enter Password", 
             type="password", 
             on_change=password_entered, 
             key="password",
@@ -504,13 +523,13 @@ def check_password():
     elif not st.session_state["password_correct"]:
         # Password not correct, show input + error
         st.text_input(
-            "🔐 Enter Password", 
+            "Enter Password", 
             type="password", 
             on_change=password_entered, 
             key="password",
             placeholder="Enter access password (default: evakit2024)"
         )
-        st.error("❌ Incorrect password. Please try again.")
+        st.error("Incorrect password. Please try again.")
         return False
     else:
         # Password correct
@@ -523,86 +542,94 @@ def main():
     if not check_password():
         return
     
-    st.title("🔬 EvaKit - Universal Model Evaluation Pipeline")
-    st.markdown(
-        """
-        Upload your model predictions and get comprehensive evaluation metrics, 
-        visualizations, and insights. Supports both **binary** and **continuous** predictions.
-        """
-    )
+    st.title("EvaKit - Model Evaluation Pipeline")
+    st.markdown("Professional model evaluation with comprehensive metrics and visualizations.")
     
     # Sidebar for navigation
     with st.sidebar:
-        st.header("📋 Evaluation Steps")
+        st.header("Navigation")
         st.markdown("""
-        1. **Upload Data** - CSV or Parquet file
-        2. **Model Info** - Describe your model  
-        3. **Configure** - Set evaluation parameters
-        4. **Run Analysis** - Generate comprehensive report
+        **Evaluation Workflow:**
+        1. Upload Data
+        2. Configure Model
+        3. Run Analysis
         """)
         
         st.divider()
         
         # Sample data download
-        st.subheader("🎯 Sample Data")
-        if st.button("📥 Generate Sample Data", use_container_width=True):
-            # Generate sample data for testing
+        st.subheader("Sample Data")
+        if st.button("Generate Sample", use_container_width=True):
             from scripts.generate_sample_data import generate_realistic_sample_data
             sample_df = generate_realistic_sample_data(n_samples=1000, random_seed=42)
             
-            # Convert to CSV for download
             csv = sample_df.to_csv(index=False)
             st.download_button(
-                label="📄 Download Sample CSV",
+                label="Download CSV",
                 data=csv,
                 file_name="sample_evaluation_data.csv",
                 mime="text/csv",
                 use_container_width=True
             )
     
+    # Session management for large files
+    if 'data_info' in st.session_state:
+        data_info = st.session_state.data_info
+        if data_info['n_samples'] > 100000:
+            col1, col2 = st.columns([4, 1])
+            with col1:
+                st.info(f"Large dataset: {data_info['n_samples']:,} samples")
+            with col2:
+                if st.button("Reset", help="Clear session data"):
+                    for key in list(st.session_state.keys()):
+                        del st.session_state[key]
+                    import gc
+                    gc.collect()
+                    st.rerun()
+    
     # Main content area
-    st.header("1️⃣ Analysis Mode")
+    st.header("Analysis Configuration")
     
     # Analysis mode selection
     analysis_mode = st.radio(
-        "Choose analysis type:",
-        ("🔍 Single Model Evaluation", "⚖️ Dual Model Comparison"),
-        help="Single: Evaluate one model. Comparison: Compare two separate model files."
+        "Analysis Type:",
+        ("Single Model Evaluation", "Dual Model Comparison"),
+        horizontal=True
     )
     
-    st.header("2️⃣ Data Upload")
+    st.header("Data Upload")
     
-    if analysis_mode == "🔍 Single Model Evaluation":
+    if analysis_mode == "Single Model Evaluation":
         uploaded_file = st.file_uploader(
-            "📁 Choose your evaluation data file",
+            "Upload Evaluation Data",
             type=["csv", "parquet"],
-            help="Drag and drop or browse for a CSV or Parquet file with 'predicted' and 'actual' columns.",
+            help="CSV or Parquet file with 'predicted' and 'actual' columns",
             accept_multiple_files=False,
             key="single_file"
         )
         uploaded_file2 = None
     else:
-        st.info("Upload two separate model prediction files for comparison")
+        st.info("Upload prediction files from two models for comparison")
         col1, col2 = st.columns(2)
         with col1:
             uploaded_file = st.file_uploader(
-                "📁 Model 1 Data File",
+                "Model 1 Data",
                 type=["csv", "parquet"],
-                help="First model's predictions with 'predicted' and 'actual' columns.",
+                help="First model's predictions",
                 accept_multiple_files=False,
                 key="model1_file"
             )
         with col2:
             uploaded_file2 = st.file_uploader(
-                "📁 Model 2 Data File", 
+                "Model 2 Data", 
                 type=["csv", "parquet"],
-                help="Second model's predictions with 'predicted' and 'actual' columns.",
+                help="Second model's predictions",
                 accept_multiple_files=False,
                 key="model2_file"
             )
     
     # Handle file uploads based on analysis mode
-    if analysis_mode == "🔍 Single Model Evaluation" and uploaded_file is not None:
+    if analysis_mode == "Single Model Evaluation" and uploaded_file is not None:
         # Single model evaluation
         with st.spinner("Loading data..."):
             df = load_data(uploaded_file)
@@ -616,31 +643,38 @@ def main():
             display_data_preview(processed_df, validation_result)
             
             if validation_result.is_valid:
-                st.success("✅ Data validation passed!")
+                st.success("Data validation passed")
                 
-                # Store processed data in session state
-                st.session_state.processed_df = processed_df
+                # Store only metadata in session state (not the large DataFrame)
                 st.session_state.validation_result = validation_result
+                st.session_state.data_loaded = True
+                st.session_state.data_info = {
+                    'n_samples': validation_result.n_samples,
+                    'n_events': validation_result.n_events,
+                    'prevalence': validation_result.prevalence
+                }
+                # Store processed data temporarily for operations (will be cleaned up)
+                st.session_state.temp_processed_df = processed_df
                 
-                # Step 2: Model metadata
-                st.header("2️⃣ Model Information")
+                # Model metadata
+                st.header("Model Information")
                 metadata = create_model_metadata_form()
                 
-                # Step 3: Configuration (always show if metadata exists)
+                # Configuration (always show if metadata exists)
                 if st.session_state.get('metadata_submitted', False):
-                    st.header("3️⃣ Evaluation Configuration") 
+                    st.header("Evaluation Configuration") 
                     config = create_evaluation_config_form()
                     
-                    # Step 4: Run evaluation (show if both metadata and config exist)
+                    # Run evaluation (show if both metadata and config exist)
                     if st.session_state.get('config_submitted', False):
-                        st.header("4️⃣ Run Evaluation")
+                        st.header("Run Analysis")
                         
                         # Check for multi-model capability
                         if validation_result.has_model_column:
-                            st.info("🏷️ **Multi-model data detected!** You can compare two models from this file.")
+                            st.info("Multi-model data detected. You can compare models from this file.")
                             
                             # Model comparison section
-                            st.subheader("🔄 Model Comparison")
+                            st.subheader("Model Comparison")
                             
                             unique_models = validation_result.unique_models
                             if len(unique_models) >= 2:
@@ -651,24 +685,42 @@ def main():
                                     model2_name = st.selectbox("Second Model", 
                                         [m for m in unique_models if m != model1_name], key="model2")
                                 
-                                if st.button("🔄 Compare Models", type="primary", use_container_width=True):
-                                    run_model_comparison(processed_df, model1_name, model2_name, 
-                                                       st.session_state.model_metadata, st.session_state.eval_config)
+                                if st.button("Compare Models", type="primary", use_container_width=True):
+                                    # Use the temporarily stored processed data for comparison
+                                    if 'temp_processed_df' in st.session_state:
+                                        processed_data = st.session_state.temp_processed_df
+                                        run_model_comparison(processed_data, model1_name, model2_name, 
+                                                           st.session_state.model_metadata, st.session_state.eval_config)
+                                        # Clear temp data after use
+                                        del st.session_state['temp_processed_df']
+                                    else:
+                                        st.error("Data not available. Please re-upload the file.")
                             else:
                                 st.warning("Need at least 2 unique models for comparison.")
                         
-                        if st.button("🚀 Start Single Model Evaluation", type="primary", use_container_width=True):
+                        if st.button("Start Evaluation", type="primary", use_container_width=True):
                             with st.spinner("Running comprehensive evaluation..."):
-                                results, results_file, output_dir = run_single_evaluation(
-                                    processed_df, st.session_state.model_metadata, 
-                                    st.session_state.eval_config, validation_result
-                                )
+                                # Use the temporarily stored processed data
+                                if 'temp_processed_df' in st.session_state:
+                                    processed_data = st.session_state.temp_processed_df
+                                    
+                                    results, results_file, output_dir = run_single_evaluation(
+                                        processed_data, st.session_state.model_metadata, 
+                                        st.session_state.eval_config, st.session_state.validation_result
+                                    )
+                                    
+                                    # Clear temp data immediately after use to free memory
+                                    if 'temp_processed_df' in st.session_state:
+                                        del st.session_state['temp_processed_df']
+                                else:
+                                    st.error("Data not available. Please re-upload the file.")
+                                    results, results_file, output_dir = None, None, None
                                 
                             if results:
                                 display_evaluation_results(results, results_file, output_dir, st.session_state.model_metadata)
             else:
-                st.error("❌ Data validation failed. Please fix the errors above before proceeding.")
-    elif analysis_mode == "⚖️ Dual Model Comparison" and uploaded_file is not None and uploaded_file2 is not None:
+                st.error("Data validation failed. Please fix the errors above before proceeding.")
+    elif analysis_mode == "Dual Model Comparison" and uploaded_file is not None and uploaded_file2 is not None:
         # Dual file comparison
         with st.spinner("Loading both model files..."):
             df1 = load_data(uploaded_file)
@@ -683,55 +735,93 @@ def main():
             # Display validation results for both files
             col1, col2 = st.columns(2)
             with col1:
-                st.subheader("📊 Model 1 Data Preview")
+                st.subheader("Model 1 Preview")
                 display_data_preview(processed_df1, validation_result1, show_header=False)
             with col2:
-                st.subheader("📊 Model 2 Data Preview") 
+                st.subheader("Model 2 Preview") 
                 display_data_preview(processed_df2, validation_result2, show_header=False)
             
             # Only proceed if both validations passed
             if validation_result1.is_valid and validation_result2.is_valid:
+                # Store processed data temporarily for dual comparison
+                st.session_state.temp_processed_df1 = processed_df1
+                st.session_state.temp_processed_df2 = processed_df2
+                
                 # Step 3: Detailed model metadata forms
                 if not st.session_state.get('dual_metadata_submitted', False):
-                    st.header("3️⃣ Model Information")
+                    st.header("Model Information")
                     model1_meta, model2_meta, comparison_meta = create_dual_model_metadata_forms()
                 else:
                     # Step 4: Configuration form
-                    st.header("4️⃣ Evaluation Configuration")
+                    st.header("Evaluation Configuration")
                     config = create_evaluation_config_form()
                     
                     # Step 5: Run comparison
                     if st.session_state.get('config_submitted', False):
-                        st.header("5️⃣ Run Comparison")
+                        st.header("Run Comparison")
                         
-                        if st.button("⚖️ Start Model Comparison", type="primary", use_container_width=True):
-                            with st.spinner("Running comprehensive model comparison..."):
-                                run_dual_file_comparison(processed_df1, processed_df2,
-                                                       st.session_state.model1_metadata,
-                                                       st.session_state.model2_metadata,
-                                                       st.session_state.comparison_metadata,
-                                                       st.session_state.eval_config)
+                        # Memory warning for large dual comparisons
+                        if 'temp_processed_df1' in st.session_state and 'temp_processed_df2' in st.session_state:
+                            df1_size = len(st.session_state.temp_processed_df1)
+                            df2_size = len(st.session_state.temp_processed_df2)
+                            if df1_size > 100000 or df2_size > 100000:
+                                st.warning(f"Large comparison: {df1_size:,} + {df2_size:,} rows. High memory usage expected.")
+                        
+                        if st.button("Start Comparison", type="primary", use_container_width=True):
+                            with st.spinner("Running memory-optimized model comparison..."):
+                                # Use temporarily stored processed data
+                                if 'temp_processed_df1' in st.session_state and 'temp_processed_df2' in st.session_state:
+                                    processed_data1 = st.session_state.temp_processed_df1
+                                    processed_data2 = st.session_state.temp_processed_df2
+                                    
+                                    # Check memory before proceeding
+                                    try:
+                                        import psutil
+                                        available_memory_gb = psutil.virtual_memory().available / (1024**3)
+                                        if available_memory_gb < 2.0:  # Less than 2GB available
+                                            st.error("Insufficient memory available. Please close other applications or use CLI for large comparisons.")
+                                        else:
+                                            run_dual_file_comparison(processed_data1, processed_data2,
+                                                                   st.session_state.model1_metadata,
+                                                                   st.session_state.model2_metadata,
+                                                                   st.session_state.comparison_metadata,
+                                                                   st.session_state.eval_config)
+                                            
+                                            # Clean up memory immediately after use
+                                            del st.session_state['temp_processed_df1']
+                                            del st.session_state['temp_processed_df2']
+                                            import gc
+                                            gc.collect()
+                                    except ImportError:
+                                        # psutil not available, proceed anyway
+                                        run_dual_file_comparison(processed_data1, processed_data2,
+                                                               st.session_state.model1_metadata,
+                                                               st.session_state.model2_metadata,
+                                                               st.session_state.comparison_metadata,
+                                                               st.session_state.eval_config)
+                                        
+                                        # Clean up memory immediately after use
+                                        del st.session_state['temp_processed_df1']
+                                        del st.session_state['temp_processed_df2']
+                                        import gc
+                                        gc.collect()
+                                else:
+                                    st.error("Data not available. Please re-upload both files.")
             else:
-                st.error("❌ One or both datasets failed validation. Please fix the errors above before proceeding.")
+                st.error("One or both datasets failed validation. Please fix the errors above before proceeding.")
     
-    elif analysis_mode == "⚖️ Dual Model Comparison":
-        st.info("👆 Please upload both model files to proceed with comparison.")
+    elif analysis_mode == "Dual Model Comparison":
+        st.info("Please upload both model files to proceed with comparison.")
     else:
-        # Drag and drop instructions
+        # Instructions
         st.info("""
-        **📁 Drag and drop your CSV or Parquet file here, or click to browse files.**
+        **Required columns:** `predicted` (0-1 probabilities or binary), `actual` (0/1 ground truth)
         
-        **Required columns:**
-        - `predicted`: Model predictions (0-1 probabilities OR binary 0/1)
-        - `actual`: Ground truth outcomes (0/1)
-        
-        **Optional columns:**
-        - `id`: Unique identifier (will be auto-generated if missing)
-        - `model_name`: For comparing multiple models on same dataset
+        **Optional:** `id` (unique identifier), `model_name` (for multi-model comparison)
         """)
         
         # Show sample data format
-        with st.expander("📖 Sample Data Format"):
+        with st.expander("Sample Data Format"):
             sample_data = pd.DataFrame({
                 'id': ['ID_001', 'ID_002', 'ID_003', 'ID_004'],
                 'predicted': [0.12, 0.89, 0.34, 0.67],
@@ -740,10 +830,16 @@ def main():
             st.dataframe(sample_data, use_container_width=True)
 
 
-@st.cache_data
 def run_single_evaluation(df: pd.DataFrame, _metadata: ModelMetadata, _config: EvalConfig, _validation_result):
-    """Run single model evaluation and display results."""
+    """Run single model evaluation and display results with memory management."""
+    import gc
+    
     try:
+        # Log initial memory state for large files
+        if len(df) > 50000:
+            memory_mb = df.memory_usage(deep=True).sum() / (1024 * 1024)
+            logger.info(f"Starting evaluation with {len(df)} rows, {memory_mb:.1f}MB memory")
+        
         # Create output directory
         output_dir = Path(f"./results/{_metadata.name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -781,19 +877,37 @@ def run_single_evaluation(df: pd.DataFrame, _metadata: ModelMetadata, _config: E
             with open(results_file, 'w') as f:
                 json.dump(simplified_results, f, indent=2)
         
+        # Force garbage collection after evaluation for large datasets
+        if len(df) > 50000:
+            gc.collect()
+            logger.info("Garbage collection completed after evaluation")
+        
         return results, results_file, output_dir
         
     except Exception as e:
         st.error(f"❌ Evaluation failed: {str(e)}")
         logger.error(f"Evaluation error: {e}")
+        # Force cleanup on error
+        gc.collect()
         return None, None, None
 
 
 def run_dual_file_comparison(df1: pd.DataFrame, df2: pd.DataFrame,
                             model1_metadata: ModelMetadata, model2_metadata: ModelMetadata,
                             comparison_metadata: ComparisonMetadata, config: EvalConfig):
-    """Run dual-file model comparison and display results."""
+    """Run dual-file model comparison with memory optimization."""
+    import gc
+    
     try:
+        # Log memory state for large datasets
+        if len(df1) > 50000 or len(df2) > 50000:
+            memory1_mb = df1.memory_usage(deep=True).sum() / (1024 * 1024)
+            memory2_mb = df2.memory_usage(deep=True).sum() / (1024 * 1024)
+            logger.info(f"Starting dual comparison: {len(df1)} vs {len(df2)} rows, {memory1_mb:.1f}MB + {memory2_mb:.1f}MB")
+            
+            # Disable bootstrap for large datasets to prevent memory exhaustion
+            st.warning(f"⚠️ **Large datasets detected** ({len(df1):,} + {len(df2):,} rows). Bootstrap disabled to prevent memory issues.")
+        
         # Create output directory
         output_dir = Path(f"./results/comparison_{comparison_metadata.model1_name}_vs_{comparison_metadata.model2_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -802,20 +916,38 @@ def run_dual_file_comparison(df1: pd.DataFrame, df2: pd.DataFrame,
         file1_path = output_dir / "model1_temp.csv"
         file2_path = output_dir / "model2_temp.csv"
         
+        # Write files and clear original DataFrames immediately to free memory
         df1.to_csv(file1_path, index=False)
-        df2.to_csv(file2_path, index=False)
+        del df1  # Free memory immediately
+        gc.collect()
         
-        # Update config for comparison
+        df2.to_csv(file2_path, index=False) 
+        del df2  # Free memory immediately
+        gc.collect()
+        
+        # Update config for comparison with memory optimizations
         config_dict = config.model_dump()
         config_dict['output_dir'] = output_dir
         config_dict['generate_report'] = True
+        
+        # Disable bootstrap for large datasets to prevent OOM
+        if file1_path.stat().st_size > 10 * 1024 * 1024:  # >10MB files
+            config_dict['bootstrap_enabled'] = False
+            if config_dict.get('calibration_tests'):
+                config_dict['calibration_tests']['bootstrap_cis'] = False
+                config_dict['calibration_tests']['n_bootstraps'] = 0
+        
         comparison_config = EvalConfig(**config_dict)
         
         # Initialize comparison pipeline
         pipeline = ComparisonPipeline(comparison_config)
         
-        # Run dual-file comparison using the detailed metadata collected from forms
-        with st.spinner("Running comprehensive model comparison..."):
+        # Run dual-file comparison with progress updates
+        with st.spinner("Running memory-optimized model comparison..."):
+            # Show progress for large datasets
+            if file1_path.stat().st_size > 5 * 1024 * 1024:  # >5MB
+                progress_bar = st.progress(0, "Starting comparison...")
+                
             results = pipeline.run_dual_file_comparison(
                 model1_file=file1_path,
                 model1_metadata=model1_metadata,
@@ -824,10 +956,21 @@ def run_dual_file_comparison(df1: pd.DataFrame, df2: pd.DataFrame,
                 output_dir=output_dir,
                 comparison_metadata=comparison_metadata
             )
+            
+            if 'progress_bar' in locals():
+                progress_bar.progress(100, "Comparison completed!")
         
-        # Clean up temporary files
-        file1_path.unlink()
-        file2_path.unlink()
+        # Clean up temporary files and memory
+        try:
+            file1_path.unlink()
+            file2_path.unlink()
+        except Exception as e:
+            logger.warning(f"Could not clean up temp files: {e}")
+        
+        # Force aggressive garbage collection for large datasets
+        gc.collect()
+        gc.collect()  # Call twice for better cleanup
+        logger.info("Memory cleanup completed after dual comparison")
         
         # Display results
         st.success("✅ **Model comparison completed successfully!**")
@@ -899,6 +1042,22 @@ def run_dual_file_comparison(df1: pd.DataFrame, df2: pd.DataFrame,
     except Exception as e:
         st.error(f"❌ Dual comparison failed: {str(e)}")
         logger.error(f"Dual comparison error: {e}")
+        
+        # Emergency cleanup on error
+        try:
+            if 'file1_path' in locals() and file1_path.exists():
+                file1_path.unlink()
+            if 'file2_path' in locals() and file2_path.exists():
+                file2_path.unlink()
+        except Exception:
+            pass
+        
+        # Force cleanup on error
+        gc.collect()
+        
+        # Provide helpful error message for memory issues
+        if "memory" in str(e).lower() or "killed" in str(e).lower():
+            st.error("💥 **Memory exhaustion detected.** Try with smaller datasets or use the CLI for large comparisons.")
 
 
 def display_evaluation_results(results, results_file, output_dir, metadata):
