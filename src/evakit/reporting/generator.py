@@ -306,8 +306,7 @@ def _create_threshold_table_html(threshold_csv_path: Path) -> str:
             'SENS95': '95% Sensitivity',
             'PPV95': '95% Precision', 
             'YOUDEN_OPT': 'Youden Optimal',
-            'F1_OPT': 'F1 Optimal',
-            'LIFT_OPT': 'Lift Optimal'
+            'F1_OPT': 'F1 Optimal'
         }
         
         # Add rows for optimal thresholds
@@ -446,7 +445,7 @@ def _format_threshold_rows(threshold_csv_path: Path) -> List[Dict[str, Any]]:
 
     df["threshold_display"] = df["threshold"].apply(as_disp)
 
-    label_targets = ["LIFT_OPT", "F1_OPT", "YOUDEN_OPT", "SENS95", "PPV95"]
+    label_targets = ["F1_OPT", "YOUDEN_OPT", "SENS95", "PPV95"]
     numeric_targets = [f"{t:.3f}" for t in [0.2, 0.4, 0.6, 0.8]]
 
     # Select rows matching either numeric or label targets
@@ -457,7 +456,7 @@ def _format_threshold_rows(threshold_csv_path: Path) -> List[Dict[str, Any]]:
 
     # Desired order
     order_map = {v: i for i, v in enumerate(numeric_targets)}
-    order_map.update({"LIFT_OPT": 10, "F1_OPT": 11, "YOUDEN_OPT": 12, "SENS95": 13, "PPV95": 14})
+    order_map.update({"F1_OPT": 10, "YOUDEN_OPT": 11, "SENS95": 12, "PPV95": 13})
     sel["__order"] = sel["threshold_display"].map(lambda x: order_map.get(x, 99))
     sel = sel.sort_values(["__order"]).drop(columns=["__order"])  # stable
 
@@ -561,7 +560,6 @@ def _render_clinical_impact_details_html(clinical_metrics: Dict[str, Any], preva
         'threshold_0.800': '0.8 (Fixed)',
         'threshold_youden_optimal': 'Youden Optimal',
         'threshold_f1_optimal': 'F1 Optimal',
-        'threshold_lift_optimal': 'Lift Optimal',
         'threshold_sens_95': '95% Sensitivity',
         'threshold_ppv_95': '95% Precision'
     }

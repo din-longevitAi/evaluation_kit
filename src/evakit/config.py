@@ -49,6 +49,7 @@ class CalibrationTestConfig(BaseModel):
     mce: bool = False
     brier_decomposition: bool = False
     spiegelhalter: bool = False
+    hosmer_lemeshow: bool = False
     cox_calibration: bool = False
 
     # Advanced
@@ -187,6 +188,7 @@ class EvaluationResults(BaseModel):
     discrimination: DiscriminationResults = Field(..., description="Discrimination analysis results")
     calibration: CalibrationResults = Field(..., description="Calibration analysis results")
     threshold_metrics: List[ThresholdMetrics] = Field(..., description="Threshold-based metrics")
+    optimal_thresholds: Dict[str, Optional[float]] = Field(default_factory=dict, description="Optimal threshold values")
     sensitivity_threshold: Optional[float] = Field(None, description="Sensitivity-based threshold")
     sensitivity_threshold_metrics: Optional[ThresholdMetrics] = Field(None, description="Metrics at sensitivity threshold")
     decision_curve: Dict[str, np.ndarray] = Field(..., description="Decision curve analysis data")

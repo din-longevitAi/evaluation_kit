@@ -62,7 +62,7 @@ def generate_comparison_report(
     comparison_results: ComparisonResults,
     output_dir: Path,
     plot_paths: Optional[Dict[str, Path]] = None,
-    template_dir: Path = Path(__file__).parent / "templates",
+    template_dir: Path = Path(__file__).parent.parent.parent.parent / "templates",
     output_filename: str = "comparison_report.html"
 ) -> Path:
     """Generate comprehensive comparison report HTML.
@@ -229,7 +229,6 @@ def _load_individual_model_plots(output_dir: Path, model_name: str) -> Dict[str,
             'fig_metrics_evolution': 'metrics_evolution.html',
             'fig_risk_strat': 'risk_stratification.html',
             'fig_clinical_decision_impact': 'clinical_decision_impact.html',
-            'fig_threshold_heatmap': 'threshold_heatmap.html',
             'fig_clinical_heatmap': 'clinical_heatmap.html',
         }
         
@@ -266,9 +265,7 @@ def _load_comparison_plots(output_dir: Path, plot_paths: Optional[Dict[str, Path
         'fig_roc_comparison': ('roc_comparison.html', 'ROC Comparison', 650),
         'fig_pr_comparison': ('pr_comparison.html', 'PR Comparison', 650),
         'fig_decision_curve_comparison': ('decision_curve_comparison.html', 'Decision Curve Comparison', 650),
-        'fig_performance_heatmap': ('performance_difference_heatmap.html', 'Performance Difference Heatmap', 750),
-        'fig_threshold_matrix': ('threshold_performance_matrix.html', 'Threshold Performance Matrix', 850),
-        'fig_statistical_display': ('statistical_tests_display.html', 'Statistical Tests Display', 550),
+        'fig_calibration_comparison': ('calibration_comparison.html', 'Unified Calibration Comparison', 650),
     }
     
     for plot_key, (filename, title, height) in plot_mappings.items():
@@ -292,7 +289,7 @@ def _load_comparison_plots(output_dir: Path, plot_paths: Optional[Dict[str, Path
 def generate_comparison_report_simple(
     comparison_results: ComparisonResults,
     output_path: Path,
-    template_dir: Path = Path(__file__).parent / "templates",
+    template_dir: Path = Path(__file__).parent.parent.parent.parent / "templates",
 ) -> Path:
     """Generate a simple comparison report for testing.
     

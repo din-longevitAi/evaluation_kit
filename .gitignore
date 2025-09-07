@@ -66,8 +66,13 @@ results/
 real_outputs/
 Outputs/
 output/
+output:input/
+*.csv
+*.parquet
+*.json
 
 # Logs
 *.log
 logs/
 framingham_predictions.parquet
+.cursorignore

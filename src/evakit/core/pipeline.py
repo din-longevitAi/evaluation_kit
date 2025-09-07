@@ -203,6 +203,16 @@ class EvaluationPipeline:
                 )
         
         # 5. Package results
+        # Convert optimal_thresholds to plain Python types for JSON serialization
+        optimal_thresholds_clean = {}
+        for key, value in optimal_thresholds.items():
+            if value is not None:
+                optimal_thresholds_clean[key] = float(value)
+            else:
+                optimal_thresholds_clean[key] = None
+        
+        logger.info(f"Storing optimal thresholds: {optimal_thresholds_clean}")
+        
         try:
             results = EvaluationResults.model_validate({
                 "metadata": metadata,
@@ -210,6 +220,7 @@ class EvaluationPipeline:
                 "discrimination": discrimination_results,
                 "calibration": calibration_results,
                 "threshold_metrics": threshold_metrics,
+                "optimal_thresholds": optimal_thresholds_clean,
                 "sensitivity_threshold": sensitivity_threshold,
                 "sensitivity_threshold_metrics": sensitivity_threshold_metrics,
                 "decision_curve": decision_curve,
@@ -223,6 +234,7 @@ class EvaluationPipeline:
                 discrimination=discrimination_results,
                 calibration=calibration_results,
                 threshold_metrics=threshold_metrics,
+                optimal_thresholds=optimal_thresholds_clean,
                 sensitivity_threshold=sensitivity_threshold,
                 sensitivity_threshold_metrics=sensitivity_threshold_metrics,
                 decision_curve=decision_curve,
@@ -238,7 +250,6 @@ class EvaluationPipeline:
                 plots_dir = ensure_plots_directory(self.config.output_dir)
                 
                 labeled_anchors = {
-                    'LIFT_OPT': optimal_thresholds.get('lift_optimal'),
                     'F1_OPT': optimal_thresholds.get('f1_optimal'),
                     'YOUDEN_OPT': optimal_thresholds.get('youden_optimal'),
                     'SENS95': optimal_thresholds.get('sens_95'),
@@ -282,7 +293,7 @@ class EvaluationPipeline:
                     # The Analyzer already encodes special thresholds strings like 'SENS95'
                     heatmap_fig = create_threshold_heatmap(
                         threshold_df=threshold_df,
-                        highlight_rows=['SENS95', 'YOUDEN_OPT', 'F1_OPT', 'LIFT_OPT'],
+                        highlight_rows=['SENS95', 'YOUDEN_OPT', 'F1_OPT', 'PPV95'],
                         model_name=results.metadata.name,
                     )
                     thm_path = plots_dir / 'threshold_heatmap.html'
@@ -301,6 +312,7 @@ class EvaluationPipeline:
                         y_pred=y_pred,
                         output_dir=self.config.output_dir,
                         save_png=self.config.save_plots_as_png,
+                        n_bins=self.config.n_bins,
                     )
                     logger.info("Risk stratification performance saved")
                 except Exception as e:
@@ -331,7 +343,6 @@ class EvaluationPipeline:
                 
                 # Append special thresholds with labels when available
                 special = {
-                    'LIFT_OPT': optimal_thresholds.get('lift_optimal'),
                     'F1_OPT': optimal_thresholds.get('f1_optimal'),
                     'YOUDEN_OPT': optimal_thresholds.get('youden_optimal'),
                     'SENS95': optimal_thresholds.get('sens_95'),
@@ -448,10 +459,10 @@ class EvaluationPipeline:
             logger.info("Saved threshold_table.csv")
             # Clinical impact metrics at key thresholds
             try:
-                from metrics import ClinicalMetricsCalculator
+                from .metrics import ClinicalMetricsCalculator
                 calc = ClinicalMetricsCalculator()
                 key_thresholds: List[Union[str, float]] = [
-                    'YOUDEN_OPT', 'SENS95', 'F1_OPT', 'LIFT_OPT', 0.2, 0.4, 0.6, 0.8
+                    'YOUDEN_OPT', 'SENS95', 'F1_OPT', 'PPV95', 0.2, 0.4, 0.6, 0.8
                 ]
                 clinical = calc.calculate_clinical_metrics_at_thresholds(
                     threshold_metrics_list=results.threshold_metrics,
@@ -473,7 +484,8 @@ class EvaluationPipeline:
                 
                 # Generate clinical impact heatmap now that clinical_metrics.json exists
                 try:
-                    from visualization import create_clinical_impact_heatmap, ensure_plots_directory
+                    from ..visualization.plots import ensure_plots_directory
+                    from ..visualization.static import create_clinical_impact_heatmap
                     plots_dir = ensure_plots_directory(output_dir)
                     
                     clin_fig = create_clinical_impact_heatmap(
@@ -542,22 +554,13 @@ class EvaluationPipeline:
             # We cannot reconstruct y_true/y_pred here; instead, generate confusion from threshold table if present (approximate SENS95 row shown already in report)
             # As a compromise, only generate report (threshold table formatting depends on threshold_table.csv which now exists).
             if self.config.generate_report and (output_dir / 'metrics_summary.json').exists():
-                from ..reporting.generator import generate_single_model_report
-                try:
-                    generate_single_model_report(
-                        results_dir=output_dir,
-                        metrics_summary_path=output_dir / 'metrics_summary.json',
-                        template_dir=Path('templates'),
-                        output_path=output_dir / 'report.html',
-                    )
-                except Exception as _e:
-                    logger.warning(f"Enhanced report failed ({_e}); falling back to basic report")
-                    generate_report(
-                        results_dir=output_dir,
-                        metrics_summary_path=output_dir / 'metrics_summary.json',
-                        template_dir=Path('templates'),
-                        output_path=output_dir / 'report.html',
-                    )
+                from ..reporting.generator import generate_report
+                generate_report(
+                    results_dir=output_dir,
+                    metrics_summary_path=output_dir / 'metrics_summary.json',
+                    template_dir=Path('templates'),
+                    output_path=output_dir / 'report.html',
+                )
         except Exception as e:
             logger.warning(f"Report generation skipped: {e}")
     
@@ -640,6 +643,7 @@ class EvaluationPipeline:
             },
             'calibration': results.calibration.model_dump(),
             'threshold_metrics': [tm.model_dump() for tm in results.threshold_metrics],
+            'optimal_thresholds': results.optimal_thresholds,
             'sensitivity_threshold': results.sensitivity_threshold,
             'sensitivity_threshold_metrics': results.sensitivity_threshold_metrics.model_dump() 
                                            if results.sensitivity_threshold_metrics else None,
@@ -703,7 +707,7 @@ class EvaluationPipeline:
 
     def _confusion_at_threshold(self, y_true: np.ndarray, y_pred: np.ndarray, threshold: float) -> Dict[str, float]:
         # Use consolidated metrics calculator
-        from config import PredictionType
+        from ..config import PredictionType
         metrics = self.metrics_calculator.calculate_threshold_metrics(
             y_true, y_pred, threshold, PredictionType.CONTINUOUS
         )

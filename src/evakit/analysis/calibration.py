@@ -418,7 +418,13 @@ class CalibrationAnalyzer:
         
         Returns CalibrationResults with optional fields populated based on flags.
         """
-        base = self.analyze(y_true, y_pred, prediction_type, hosmer_lemeshow=hosmer_lemeshow)
+        # Use hosmer_lemeshow from tests config if available, otherwise use parameter
+        use_hosmer_lemeshow = hosmer_lemeshow
+        if tests is not None and hasattr(tests, 'hosmer_lemeshow'):
+            use_hosmer_lemeshow = tests.hosmer_lemeshow or hosmer_lemeshow
+        
+        logger.info(f"Running calibration analysis with Hosmer-Lemeshow: {use_hosmer_lemeshow}")
+        base = self.analyze(y_true, y_pred, prediction_type, hosmer_lemeshow=use_hosmer_lemeshow)
         if tests is None:
             return base
         

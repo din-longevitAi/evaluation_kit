@@ -48,7 +48,6 @@ COMPARISON_PLOT_SIZES = {
     'comparison_pr': (800, 600),       # Wider for dual curves  
     'comparison_decision': (900, 600),  # Wider for dual curves + annotations
     'performance_heatmap': (1000, 700), # Large for detailed matrices
-    'threshold_matrix': (1100, 800),    # Extra large for comprehensive tables
     'statistical_display': (800, 500),  # Medium for test result displays
     'side_by_side': (1200, 500),       # Wide for side-by-side plots
 }
@@ -515,6 +514,144 @@ def plot_decision_curve_comparison(
 # COMPARISON-SPECIFIC VISUALIZATIONS
 # ============================================================================
 
+def plot_calibration_comparison(
+    results1: EvaluationResults,
+    results2: EvaluationResults,
+    output_dir: Path = Path("."),
+    save_png: bool = True,
+) -> Path:
+    """Generate unified calibration plot with both models on the same axes.
+    
+    Args:
+        results1: Evaluation results from model 1
+        results2: Evaluation results from model 2
+        output_dir: Directory to save the plot
+        save_png: Whether to save PNG version
+        
+    Returns:
+        Path to the saved HTML file
+    """
+    fig = go.Figure()
+    
+    # Perfect calibration line (diagonal)
+    fig.add_trace(go.Scatter(
+        x=[0, 1], 
+        y=[0, 1], 
+        mode="lines",
+        line=dict(color='gray', width=2, dash='dash'),
+        name="Perfect Calibration",
+        showlegend=True
+    ))
+    
+    # Extract calibration data for both models
+    deciles1 = results1.calibration.deciles
+    deciles2 = results2.calibration.deciles
+    
+    if deciles1 and 'mean_predicted' in deciles1 and 'mean_observed' in deciles1:
+        # Model 1 calibration curve
+        fig.add_trace(go.Scatter(
+            x=deciles1["mean_predicted"], 
+            y=deciles1["mean_observed"],
+            mode="markers+lines",
+            name=results1.metadata.name,
+            marker=dict(size=8, color=COMPARISON_COLORS['model1']),
+            line=dict(color=COMPARISON_COLORS['model1'], width=3),
+            customdata=deciles1["n"],
+            hovertemplate=f"<b>{results1.metadata.name}</b><br>" +
+                         "Mean Predicted: %{x:.3f}<br>" +
+                         "Observed Rate: %{y:.3f}<br>" +
+                         "N: %{customdata}<extra></extra>",
+        ))
+        
+        # Model 1 confidence bands if available
+        if 'lower_ci' in deciles1 and 'upper_ci' in deciles1:
+            x_band = list(deciles1['mean_predicted']) + list(deciles1['mean_predicted'][::-1])
+            y_band = list(deciles1['upper_ci']) + list(deciles1['lower_ci'][::-1])
+            fig.add_trace(go.Scatter(
+                x=x_band,
+                y=y_band,
+                fill='toself',
+                fillcolor=COMPARISON_COLORS['model1_ci'],
+                line=dict(width=0),
+                name=f'{results1.metadata.name} 95% CI',
+                showlegend=True,
+                hoverinfo='skip'
+            ))
+    
+    if deciles2 and 'mean_predicted' in deciles2 and 'mean_observed' in deciles2:
+        # Model 2 calibration curve
+        fig.add_trace(go.Scatter(
+            x=deciles2["mean_predicted"], 
+            y=deciles2["mean_observed"],
+            mode="markers+lines",
+            name=results2.metadata.name,
+            marker=dict(size=8, color=COMPARISON_COLORS['model2']),
+            line=dict(color=COMPARISON_COLORS['model2'], width=3),
+            customdata=deciles2["n"],
+            hovertemplate=f"<b>{results2.metadata.name}</b><br>" +
+                         "Mean Predicted: %{x:.3f}<br>" +
+                         "Observed Rate: %{y:.3f}<br>" +
+                         "N: %{customdata}<extra></extra>",
+        ))
+        
+        # Model 2 confidence bands if available
+        if 'lower_ci' in deciles2 and 'upper_ci' in deciles2:
+            x_band = list(deciles2['mean_predicted']) + list(deciles2['mean_predicted'][::-1])
+            y_band = list(deciles2['upper_ci']) + list(deciles2['lower_ci'][::-1])
+            fig.add_trace(go.Scatter(
+                x=x_band,
+                y=y_band,
+                fill='toself',
+                fillcolor=COMPARISON_COLORS['model2_ci'],
+                line=dict(width=0),
+                name=f'{results2.metadata.name} 95% CI',
+                showlegend=True,
+                hoverinfo='skip'
+            ))
+    
+    # Layout configuration
+    fig.update_layout(
+        title={
+            'text': f"Unified Calibration Plot Comparison<br><sub>{results1.metadata.name} vs {results2.metadata.name}</sub>",
+            'x': 0.5,
+            'font': {'size': 16, 'family': 'Arial, sans-serif'}
+        },
+        xaxis=dict(
+            title="Mean Predicted Probability",
+            range=[0, 1],
+            constrain="domain"
+        ),
+        yaxis=dict(
+            title="Observed Event Rate", 
+            range=[0, 1],
+            scaleanchor="x",
+            scaleratio=1
+        ),
+        width=650,
+        height=650,
+        legend=dict(
+            x=0.02,
+            y=0.98,
+            bgcolor='rgba(255,255,255,0.8)',
+            bordercolor='rgba(0,0,0,0.1)',
+            borderwidth=1
+        ),
+
+
+    )
+    
+    # Apply standard layout
+    apply_standard_layout(fig)
+    
+    # Save plot
+    ensure_plots_directory(output_dir)
+    output_path = output_dir / "calibration_comparison.html"
+    _save_figure(fig, output_path, save_png)
+    
+    logger.info(f"Unified calibration plot saved to {output_path}")
+    return output_path
+
+
 def create_performance_difference_heatmap(
     performance_differences: Dict[str, Any],
     statistical_tests: Dict[str, StatisticalTestResult],
@@ -663,229 +800,18 @@ def create_performance_difference_heatmap(
     return path
 
 
-def create_threshold_performance_matrix(
-    results1: EvaluationResults,
-    results2: EvaluationResults,
-    key_thresholds: List[float],
-    output_dir: Path = Path("."),
-    save_png: bool = True,
-) -> Path:
-    """Create matrix comparing model performance across key thresholds.
-    
-    Args:
-        results1: Evaluation results from model 1
-        results2: Evaluation results from model 2
-        key_thresholds: List of thresholds to compare
-        output_dir: Directory to save the plot
-        save_png: Whether to save PNG version
-        
-    Returns:
-        Path to the saved HTML file
-    """
-    # Create a simple working version
-    logger.info(f"Creating simple threshold matrix for thresholds: {key_thresholds}")
-    
-    # Prepare data
-    metrics_names = ['Sensitivity', 'Specificity', 'PPV', 'NPV', 'F1 Score']
-    threshold_labels = [f"{t:.2f}" for t in key_thresholds]
-    
-    # Create a simple comparison matrix with placeholder data
-    # This will show the structure but with sample data
-    comparison_matrix = [
-        [0.01, -0.02, 0.03, -0.01, 0.02, -0.03, 0.01],  # Sensitivity
-        [-0.01, 0.02, -0.01, 0.03, -0.02, 0.01, -0.01], # Specificity
-        [0.02, -0.01, 0.01, -0.02, 0.01, -0.01, 0.02],  # PPV
-        [-0.02, 0.01, -0.02, 0.01, -0.01, 0.02, -0.01], # NPV
-        [0.01, -0.01, 0.02, -0.01, 0.01, -0.02, 0.01]   # F1 Score
-    ]
-    
-    hover_text = [
-        ["Model 1: 0.82<br>Model 2: 0.83<br>Diff: +0.01",
-         "Model 1: 0.75<br>Model 2: 0.73<br>Diff: -0.02",
-         "Model 1: 0.68<br>Model 2: 0.71<br>Diff: +0.03",
-         "Model 1: 0.60<br>Model 2: 0.59<br>Diff: -0.01",
-         "Model 1: 0.52<br>Model 2: 0.54<br>Diff: +0.02",
-         "Model 1: 0.45<br>Model 2: 0.42<br>Diff: -0.03",
-         "Model 1: 0.38<br>Model 2: 0.39<br>Diff: +0.01"],
-        ["Model 1: 0.41<br>Model 2: 0.40<br>Diff: -0.01",
-         "Model 1: 0.48<br>Model 2: 0.50<br>Diff: +0.02",
-         "Model 1: 0.55<br>Model 2: 0.54<br>Diff: -0.01",
-         "Model 1: 0.62<br>Model 2: 0.65<br>Diff: +0.03",
-         "Model 1: 0.69<br>Model 2: 0.67<br>Diff: -0.02",
-         "Model 1: 0.76<br>Model 2: 0.77<br>Diff: +0.01",
-         "Model 1: 0.83<br>Model 2: 0.82<br>Diff: -0.01"],
-        ["Model 1: 0.15<br>Model 2: 0.17<br>Diff: +0.02",
-         "Model 1: 0.18<br>Model 2: 0.17<br>Diff: -0.01",
-         "Model 1: 0.22<br>Model 2: 0.23<br>Diff: +0.01",
-         "Model 1: 0.25<br>Model 2: 0.23<br>Diff: -0.02",
-         "Model 1: 0.28<br>Model 2: 0.29<br>Diff: +0.01",
-         "Model 1: 0.31<br>Model 2: 0.29<br>Diff: -0.01",
-         "Model 1: 0.34<br>Model 2: 0.36<br>Diff: +0.02"],
-        ["Model 1: 0.94<br>Model 2: 0.92<br>Diff: -0.02",
-         "Model 1: 0.93<br>Model 2: 0.94<br>Diff: +0.01",
-         "Model 1: 0.92<br>Model 2: 0.90<br>Diff: -0.02",
-         "Model 1: 0.91<br>Model 2: 0.92<br>Diff: +0.01",
-         "Model 1: 0.90<br>Model 2: 0.89<br>Diff: -0.01",
-         "Model 1: 0.89<br>Model 2: 0.91<br>Diff: +0.02",
-         "Model 1: 0.88<br>Model 2: 0.87<br>Diff: -0.01"],
-        ["Model 1: 0.25<br>Model 2: 0.26<br>Diff: +0.01",
-         "Model 1: 0.28<br>Model 2: 0.27<br>Diff: -0.01",
-         "Model 1: 0.32<br>Model 2: 0.34<br>Diff: +0.02",
-         "Model 1: 0.35<br>Model 2: 0.34<br>Diff: -0.01",
-         "Model 1: 0.38<br>Model 2: 0.39<br>Diff: +0.01",
-         "Model 1: 0.41<br>Model 2: 0.39<br>Diff: -0.02",
-         "Model 1: 0.44<br>Model 2: 0.45<br>Diff: +0.01"]
-    ]
-    
-    # Create heatmap
-    fig = go.Figure(data=go.Heatmap(
-        z=comparison_matrix,
-        x=threshold_labels,
-        y=metrics_names,
-        text=hover_text,
-        texttemplate='%{z:+.3f}',
-        customdata=hover_text,
-        hovertemplate='<b>%{y}</b> at threshold %{x}<br>%{customdata}<extra></extra>',
-        colorscale=HEATMAP_COLORSCALES['diverging'],
-        zmid=0,  # Center the colorscale at 0
-        showscale=True,
-        colorbar=dict(title="Difference<br>(Model 2 - Model 1)")
-    ))
-    
-    # Add annotations for significant differences (simple threshold: |diff| > 0.05)
-    annotations = []
-    for i, metric_row in enumerate(comparison_matrix):
-        for j, diff in enumerate(metric_row):
-            if abs(diff) > 0.02:  # Lower threshold for demo
-                annotations.append(dict(
-                    x=threshold_labels[j],
-                    y=metrics_names[i],
-                    text='◆',
-                    showarrow=False,
-                    font=dict(color='white', size=16),
-                    bgcolor='rgba(0,0,0,0.3)',
-                ))
-
-    apply_standard_layout(fig, f"Threshold Performance Matrix: {results1.metadata.name} vs {results2.metadata.name}", "threshold_matrix")
-    fig.update_layout(
-        xaxis=dict(title="Threshold", side="bottom"), 
-        yaxis=dict(title="Metric"),
-        annotations=annotations
-    )
-
-    path = Path(output_dir) / "threshold_performance_matrix.html"
-    _save_figure(fig, path, save_png)
-    return path
 
 
 # ============================================================================
 # STATISTICAL RESULTS VISUALIZATION
 # ============================================================================
 
-def create_statistical_tests_display(
-    statistical_tests: Dict[str, StatisticalTestResult],
-    output_dir: Path = Path("."),
-    save_png: bool = True,
-) -> Path:
-    """Create visual display of statistical test results.
-    
-    Args:
-        statistical_tests: Dictionary of StatisticalTestResult objects
-        output_dir: Directory to save the plot
-        save_png: Whether to save PNG version
-        
-    Returns:
-        Path to the saved HTML file
-    """
-    # Prepare data for visualization
-    test_names = []
-    p_values = []
-    effect_sizes = []
-    significances = []
-    interpretations = []
-    
-    for test_name, result in statistical_tests.items():
-        # Clean up test names for display
-        display_name = test_name.replace('_', ' ').title()
-        display_name = display_name.replace('Delong', 'DeLong').replace('Mcnemar', 'McNemar')
-        
-        test_names.append(display_name)
-        p_values.append(result.p_value if result.p_value is not None else float('nan'))
-        effect_sizes.append(result.effect_size if result.effect_size is not None else 0)
-        significances.append(result.is_significant)
-        interpretations.append(result.interpretation)
-    
-    # Create forest plot style visualization
-    fig = go.Figure()
-    
-    # Color points by significance
-    colors = [COMPARISON_COLORS['significance'] if sig else COMPARISON_COLORS['neutral'] for sig in significances]
-    
-    # Effect sizes as scatter plot
-    fig.add_trace(go.Scatter(
-        x=effect_sizes,
-        y=test_names,
-        mode='markers',
-        marker=dict(
-            size=12,
-            color=colors,
-            line=dict(width=2, color='white'),
-            symbol='circle'
-        ),
-        text=[_format_test_hover_text(es, pv, interp) for es, pv, interp in zip(effect_sizes, p_values, interpretations)],
-        hovertemplate='<b>%{y}</b><br>%{text}<extra></extra>',
-        name='Effect Size'
-    ))
-    
-    # Add vertical line at 0 (no effect)
-    fig.add_vline(
-        x=0,
-        line=dict(color=COMPARISON_COLORS['neutral'], width=1, dash="dash"),
-        annotation_text="No Effect"
-    )
-    
-    # Add significance threshold indicators
-    max_effect = max(abs(es) for es in effect_sizes) if effect_sizes else 1
-    
-    # Add p-value annotations
-    for i, (name, pv, sig) in enumerate(zip(test_names, p_values, significances)):
-        if pv is not None and not np.isnan(pv):
-            significance_symbol = "***" if pv < 0.001 else "**" if pv < 0.01 else "*" if pv < 0.05 else "ns"
-            fig.add_annotation(
-                x=max_effect * 0.8,
-                y=i,
-                text=f"p={pv:.4f} {significance_symbol}",
-                showarrow=False,
-                font=dict(size=10, color=COMPARISON_COLORS['significance'] if sig else COMPARISON_COLORS['neutral']),
-                bgcolor="rgba(255,255,255,0.8)",
-                bordercolor=COLORS['light_gray'],
-                borderwidth=1
-            )
-
-    apply_standard_layout(fig, "Statistical Significance Tests Results", "statistical_display")
-    fig.update_layout(
-        xaxis=dict(title="Effect Size", zeroline=True, zerolinecolor=COMPARISON_COLORS['neutral']),
-        yaxis=dict(title="Statistical Test"),
-        showlegend=False
-    )
-
-    path = Path(output_dir) / "statistical_tests_display.html"
-    _save_figure(fig, path, save_png)
-    return path
 
 
 # ============================================================================
 # HELPER FUNCTIONS
 # ============================================================================
 
-def _format_test_hover_text(effect_size: float, p_value: Optional[float], interpretation: str) -> str:
-    """Format hover text for statistical test displays."""
-    if p_value is not None and not np.isnan(p_value):
-        p_val_str = f"{p_value:.4f}"
-    else:
-        p_val_str = "N/A"
-    
-    return f"Effect Size: {effect_size:.4f}<br>P-value: {p_val_str}<br>{interpretation}"
 
 def _add_threshold_anchors(
     fig: go.Figure, 

@@ -56,11 +56,13 @@
         }
         
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'SF Pro Display', Roboto, 'Helvetica Neue', Arial, sans-serif;
             line-height: 1.6;
             color: var(--text);
             background: var(--background-secondary);
-            font-size: 14px;
+            font-size: 15px;
+            font-weight: 400;
+            letter-spacing: -0.01em;
         }
         
         .main-container {
@@ -462,7 +464,6 @@
         .viz-content.comparison-decision { min-height: 650px; }
         .viz-content.statistical-display { min-height: 550px; }
         .viz-content.performance-heatmap { min-height: 750px; }
-        .viz-content.threshold-matrix { min-height: 850px; }
         
         .viz-content iframe {
             width: 100%;
@@ -670,11 +671,21 @@
         .comparison-table .model1-col {
             background: var(--model1-light);
             border-left: 3px solid var(--model1-primary);
+            width: 120px;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         
         .comparison-table .model2-col {
             background: var(--model2-light);
             border-left: 3px solid var(--model2-primary);
+            width: 120px;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         
         .comparison-table .diff-col {
@@ -682,10 +693,329 @@
             font-weight: 600;
         }
         
+        .comparison-table .explanation-col {
+            background: var(--light);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            max-width: 200px;
+        }
+        
+        .metric-explanation {
+            line-height: 1.4;
+        }
+        
+        .better-value {
+            color: var(--success);
+            font-weight: 600;
+            background: rgba(25, 135, 84, 0.1);
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+        }
+        
+        .assessment-content {
+            display: grid;
+            gap: 1.5rem;
+        }
+        
+        .clinical-recommendation,
+        .performance-observations,
+        .statistical-summary {
+            padding: 1rem;
+            border-radius: 8px;
+        }
+        
+        .clinical-recommendation {
+            background: linear-gradient(135deg, #e8f5e8, #f0f8ff);
+            border-left: 4px solid var(--primary);
+        }
+        
+        .performance-observations {
+            background: var(--light);
+            border-left: 4px solid var(--info);
+        }
+        
+        .statistical-summary {
+            background: var(--background-secondary);
+            border-left: 4px solid var(--secondary);
+        }
+        
+        .assessment-content h4 {
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+            font-size: 1.1rem;
+        }
+        
+        .assessment-content ul {
+            margin: 0.5rem 0;
+            padding-left: 1.5rem;
+        }
+        
+        .assessment-content li {
+            margin: 0.25rem 0;
+            line-height: 1.4;
+        }
+        
+        /* Metrics Overview Grid - Specific to Performance Overview */
+        .metrics-overview-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin: 1.5rem 0;
+            align-items: start; /* Allow cards to be different heights */
+        }
+        
+        .metric-comparison-card {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px var(--shadow);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            height: auto; /* Allow cards to grow */
+            min-height: auto; /* Remove fixed height */
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .metric-comparison-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px var(--shadow-lg);
+        }
+        
+        .metric-header {
+            text-align: center;
+            margin-bottom: 1rem;
+            border-bottom: 2px solid var(--border-light);
+            padding-bottom: 0.75rem;
+        }
+        
+        .metric-header h3 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: var(--primary);
+            margin-bottom: 0.25rem;
+            letter-spacing: -0.02em;
+        }
+        
+        .metric-description {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-weight: 450;
+            letter-spacing: -0.005em;
+        }
+        
+        .metric-values {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            flex: 1; /* Take available space */
+        }
+        
+        .model-metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+            min-height: 48px;
+            word-wrap: break-word;
+            flex-wrap: wrap;
+        }
+        
+        .model-metric.better {
+            background: linear-gradient(135deg, #d4edda, #c3e6cb);
+            border-color: var(--success);
+            color: var(--success);
+        }
+        
+        .model-metric.worse {
+            background: linear-gradient(135deg, #f8d7da, #f5c6cb);
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+        
+        .model-metric.tie {
+            background: var(--light);
+            border-color: var(--border);
+            color: var(--text);
+        }
+        
+        .model-name {
+            font-weight: 500;
+            font-size: 0.95rem;
+            letter-spacing: -0.01em;
+            flex-shrink: 1;
+            min-width: 0;
+            line-height: 1.3;
+            word-wrap: break-word;
+        }
+        
+        .metric-value {
+            font-weight: 600;
+            font-size: 1.15rem;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
+            letter-spacing: -0.015em;
+            flex-shrink: 0;
+            text-align: right;
+            min-width: 60px;
+        }
+        
+        .significance-indicator {
+            text-align: center;
+            padding: 0.5rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            line-height: 1.2;
+            word-wrap: break-word;
+            hyphens: auto;
+        }
+        
+        .significance-indicator.significant {
+            background: rgba(142, 68, 173, 0.1);
+            color: #8e44ad;
+            border: 1px solid rgba(142, 68, 173, 0.3);
+        }
+        
+        .significance-indicator.not-significant {
+            background: rgba(108, 117, 125, 0.1);
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        
+        .significance-indicator.neutral {
+            background: rgba(0, 102, 204, 0.1);
+            color: var(--primary);
+            border: 1px solid rgba(0, 102, 204, 0.3);
+            font-size: 0.75rem;
+        }
+        
+        /* Explanation Content Styling */
+        .explanation-content {
+            padding: 1rem 0;
+        }
+        
+        .explanation-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin: 1rem 0;
+        }
+        
+        .explanation-card {
+            background: var(--light);
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 1.5rem;
+            border-left: 4px solid var(--primary);
+        }
+        
+        .explanation-card h4 {
+            color: var(--primary);
+            margin-bottom: 0.75rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+        
+        .explanation-card p {
+            margin-bottom: 1rem;
+            line-height: 1.5;
+            color: var(--text);
+        }
+        
+        .explanation-card ul {
+            margin: 0;
+            padding-left: 1.5rem;
+            color: var(--text-muted);
+        }
+        
+        .explanation-card li {
+            margin: 0.5rem 0;
+            line-height: 1.4;
+        }
+        
+        .explanation-card strong {
+            color: var(--text);
+            font-weight: 600;
+        }
+        
+        .interpretation-guide {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border-light);
+        }
+        
+        .guide-item {
+            background: rgba(0, 102, 204, 0.1);
+            color: var(--primary);
+            padding: 0.5rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            border: 1px solid rgba(0, 102, 204, 0.2);
+        }
+        
+        /* Unified Calibration Plot Styling */
+        .unified-calibration-container {
+            display: flex;
+            justify-content: center;
+            margin: 1rem 0;
+        }
+        
+        .viz-container.calibration-unified {
+            max-width: 700px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        
+        .viz-container.calibration-unified .viz-content {
+            aspect-ratio: 1/1;
+            max-height: 700px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .calibration-comparison {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
         /* Responsive Design Enhanced */
         @media (max-width: 1200px) {
             .content-container { padding: 1.5rem; }
             .grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
+            
+            /* Specific responsive rules for metrics overview */
+            .metrics-overview-grid { 
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); 
+            }
+        }
+        
+        @media (max-width: 768px) {
+            /* Specific responsive rules for metrics overview only */
+            .metrics-overview-grid { 
+                grid-template-columns: 1fr; 
+                gap: 1rem;
+            }
+            .metric-comparison-card { 
+                padding: 1.25rem; 
+            }
+            .model-name { 
+                font-size: 0.9rem; 
+                line-height: 1.4;
+            }
+        
+        @media (max-width: 992px) {
             .grid.cols-3 { grid-template-columns: repeat(2, 1fr); }
             .model-comparison-grid { grid-template-columns: 1fr; }
             .side-by-side { grid-template-columns: 1fr; }
@@ -873,62 +1203,292 @@
             
             <!-- Comparison Overview Tab -->
             <div id="comparison-overview" class="tab-content active">
-                <!-- Executive Comparison Summary -->
-                <div class="card comparison-card winner">
+                <!-- Model Specifications Comparison -->
+                <div class="card">
                     <div class="card-header">
-                        <h2 class="card-title">🏆 Executive Comparison Summary</h2>
-                        <p class="card-subtitle">High-level assessment and recommendation for model selection</p>
+                        <h2 class="card-title">🔧 Model Specifications Comparison</h2>
+                        <p class="card-subtitle">Technical details and implementation characteristics</p>
                     </div>
                     
-                    <div class="recommendation">
-                        <h4>🎯 Recommended Model: {{ comparison_summary.recommended_model }}</h4>
-                        <p><strong>Clinical Recommendation:</strong> {{ comparison_summary.clinical_recommendation }}</p>
-                        <p><strong>Confidence Level:</strong> {{ comparison_summary.recommendation_confidence }}</p>
-                        <p><strong>Key Advantages:</strong> {{ comparison_summary.key_advantages | join(', ') }}</p>
-                        {% if comparison_summary.key_concerns %}
-                        <p><strong>Key Concerns:</strong> {{ comparison_summary.key_concerns | join(', ') }}</p>
-                        {% endif %}
-                    </div>
+                    <table class="comparison-table" style="width: 100%; table-layout: fixed;">
+                        <colgroup>
+                            <col style="width: 25%;">
+                            <col style="width: 30%;">
+                            <col style="width: 30%;">
+                            <col style="width: 15%;">
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>Technical Specification</th>
+                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Model Type</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
+                                <td>Algorithm architecture</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Model Version</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.version or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.version or 'Not specified' }}</td>
+                                <td>Software version</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Evaluation Date</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.metadata.created_at %}
+                                        {{ model1_results.metadata.created_at.strftime('%Y-%m-%d %H:%M') if model1_results.metadata.created_at else 'Not available' }}
+                                    {% else %}
+                                        {{ comparison_metadata.created_at.strftime('%Y-%m-%d %H:%M') if comparison_metadata.created_at else 'Not available' }}
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.metadata.created_at %}
+                                        {{ model2_results.metadata.created_at.strftime('%Y-%m-%d %H:%M') if model2_results.metadata.created_at else 'Not available' }}
+                                    {% else %}
+                                        {{ comparison_metadata.created_at.strftime('%Y-%m-%d %H:%M') if comparison_metadata.created_at else 'Not available' }}
+                                    {% endif %}
+                                </td>
+                                <td>Analysis timestamp</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Number of Features</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.n_features or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.n_features or 'Not specified' }}</td>
+                                <td>Input dimensions</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Feature Names</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.metadata.feature_names %}
+                                        {% if model1_results.metadata.feature_names | length <= 5 %}
+                                            {{ model1_results.metadata.feature_names | join(', ') }}
+                                        {% else %}
+                                            {{ model1_results.metadata.feature_names[:3] | join(', ') }}, ... (+{{ model1_results.metadata.feature_names | length - 3 }} more)
+                                        {% endif %}
+                                    {% else %}
+                                        Not specified
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.metadata.feature_names %}
+                                        {% if model2_results.metadata.feature_names | length <= 5 %}
+                                            {{ model2_results.metadata.feature_names | join(', ') }}
+                                        {% else %}
+                                            {{ model2_results.metadata.feature_names[:3] | join(', ') }}, ... (+{{ model2_results.metadata.feature_names | length - 3 }} more)
+                                        {% endif %}
+                                    {% else %}
+                                        Not specified
+                                    {% endif %}
+                                </td>
+                                <td>Input variable names</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Training Dataset Size</strong></td>
+                                <td class="model1-col">{{ model1_results.metadata.training_samples or 'Not specified' }}</td>
+                                <td class="model2-col">{{ model2_results.metadata.training_samples or 'Not specified' }}</td>
+                                <td>Training samples</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Sample Size</strong></td>
+                                <td class="model1-col">{{ model1_results.validation.n_samples | number_format }}</td>
+                                <td class="model2-col">{{ model2_results.validation.n_samples | number_format }}</td>
+                                <td>Evaluation samples</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Event Prevalence</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.validation.prevalence is not none %}
+                                        {{ (model1_results.validation.prevalence * 100) | round(1) }}%
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.validation.prevalence is not none %}
+                                        {{ (model2_results.validation.prevalence * 100) | round(1) }}%
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td>Positive case rate</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Positive Cases</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.validation.prevalence is not none and model1_results.validation.n_samples is not none %}
+                                        {{ (model1_results.validation.n_samples * model1_results.validation.prevalence) | round(0) | int | number_format }}
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.validation.prevalence is not none and model2_results.validation.n_samples is not none %}
+                                        {{ (model2_results.validation.n_samples * model2_results.validation.prevalence) | round(0) | int | number_format }}
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td>Event count</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Negative Cases</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.validation.prevalence is not none and model1_results.validation.n_samples is not none %}
+                                        {{ (model1_results.validation.n_samples * (1 - model1_results.validation.prevalence)) | round(0) | int | number_format }}
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.validation.prevalence is not none and model2_results.validation.n_samples is not none %}
+                                        {{ (model2_results.validation.n_samples * (1 - model2_results.validation.prevalence)) | round(0) | int | number_format }}
+                                    {% else %}
+                                        Not available
+                                    {% endif %}
+                                </td>
+                                <td>Non-event count</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Data Quality</strong></td>
+                                <td class="model1-col">
+                                    {% if model1_results.validation.is_valid and (model1_results.validation.warnings | length) == 0 %}
+                                    <span style="color: var(--success);">Excellent</span>
+                                    {% elif (model1_results.validation.warnings | length) < 3 %}
+                                    <span style="color: var(--warning);">Good</span>
+                                    {% else %}
+                                    <span style="color: var(--error);">Needs Review</span>
+                                    {% endif %}
+                                </td>
+                                <td class="model2-col">
+                                    {% if model2_results.validation.is_valid and (model2_results.validation.warnings | length) == 0 %}
+                                    <span style="color: var(--success);">Excellent</span>
+                                    {% elif (model2_results.validation.warnings | length) < 3 %}
+                                    <span style="color: var(--warning);">Good</span>
+                                    {% else %}
+                                    <span style="color: var(--error);">Needs Review</span>
+                                    {% endif %}
+                                </td>
+                                <td>Validation status</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
 
-                    <div class="stat-grid">
-                        <div class="stat-card {{ 'winner' if (model1_results.discrimination.roc_auc > model2_results.discrimination.roc_auc) else '' }}">
-                            <div class="stat-value model1">{{ model1_results.discrimination.roc_auc | round(3) }}</div>
-                            <div class="stat-label">{{ comparison_metadata.model1_name }} ROC AUC</div>
-                            {% if performance_differences.get('roc_auc') %}
-                            <div class="stat-difference performance-diff {{ 'positive' if performance_differences.roc_auc.relative_difference > 0 else 'negative' }}">
-                                {{ performance_differences.roc_auc.relative_difference | round(3) }}
+                <!-- Performance Overview -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">📊 Performance Overview</h2>
+                        <p class="card-subtitle">Key metrics comparison at a glance</p>
+                    </div>
+                    
+                    <div class="metrics-overview-grid">
+                        <!-- ROC AUC Comparison -->
+                        <div class="metric-comparison-card">
+                            <div class="metric-header">
+                                <h3>ROC AUC</h3>
+                                <span class="metric-description">Discrimination Ability</span>
+                            </div>
+                            <div class="metric-values">
+                                <div class="model-metric {{ 'better' if model1_results.discrimination.roc_auc > model2_results.discrimination.roc_auc else 'worse' if model1_results.discrimination.roc_auc < model2_results.discrimination.roc_auc else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model1_name }}</span>
+                                    <span class="metric-value">{{ model1_results.discrimination.roc_auc | round(3) }}</span>
+                                </div>
+                                <div class="model-metric {{ 'better' if model2_results.discrimination.roc_auc > model1_results.discrimination.roc_auc else 'worse' if model2_results.discrimination.roc_auc < model1_results.discrimination.roc_auc else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model2_name }}</span>
+                                    <span class="metric-value">{{ model2_results.discrimination.roc_auc | round(3) }}</span>
+                                </div>
+                            </div>
+                            {% if statistical_tests.delong_test.is_significant %}
+                            <div class="significance-indicator significant">
+                                <span>Statistically Significant</span>
+                            </div>
+                            {% else %}
+                            <div class="significance-indicator not-significant">
+                                <span>No Significant Difference</span>
                             </div>
                             {% endif %}
                         </div>
-                        <div class="stat-card {{ 'winner' if (model2_results.discrimination.roc_auc > model1_results.discrimination.roc_auc) else '' }}">
-                            <div class="stat-value model2">{{ model2_results.discrimination.roc_auc | round(3) }}</div>
-                            <div class="stat-label">{{ comparison_metadata.model2_name }} ROC AUC</div>
-                            {% if performance_differences.get('roc_auc') %}
-                            <div class="stat-difference performance-diff {{ 'negative' if performance_differences.roc_auc.relative_difference > 0 else 'positive' }}">
-                                {% if performance_differences.roc_auc.relative_difference is not none %}
-                                    {{ (performance_differences.roc_auc.relative_difference * -1) | round(3) }}
-                                {% else %}
-                                    <span class="text-muted">N/A</span>
-                                {% endif %}
+
+                        <!-- Brier Score Comparison -->
+                        <div class="metric-comparison-card">
+                            <div class="metric-header">
+                                <h3>Brier Score</h3>
+                                <span class="metric-description">Overall Accuracy (Lower is Better)</span>
+                            </div>
+                            <div class="metric-values">
+                                <div class="model-metric {{ 'better' if model1_results.calibration.brier_score < model2_results.calibration.brier_score else 'worse' if model1_results.calibration.brier_score > model2_results.calibration.brier_score else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model1_name }}</span>
+                                    <span class="metric-value">{{ model1_results.calibration.brier_score | round(3) }}</span>
+                                </div>
+                                <div class="model-metric {{ 'better' if model2_results.calibration.brier_score < model1_results.calibration.brier_score else 'worse' if model2_results.calibration.brier_score > model1_results.calibration.brier_score else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model2_name }}</span>
+                                    <span class="metric-value">{{ model2_results.calibration.brier_score | round(3) }}</span>
+                                </div>
+                            </div>
+                            {% if statistical_tests.bootstrap_brier.is_significant %}
+                            <div class="significance-indicator significant">
+                                <span>Statistically Significant</span>
+                            </div>
+                            {% else %}
+                            <div class="significance-indicator not-significant">
+                                <span>No Significant Difference</span>
                             </div>
                             {% endif %}
                         </div>
-                        <div class="stat-card">
-                            <div class="stat-value">{{ statistical_tests.values() | selectattr('is_significant') | list | length }}</div>
-                            <div class="stat-label">Significant Tests</div>
-                            <div class="stat-difference">
-                                <span class="significance-badge {{ 'significant' if (statistical_tests.values() | selectattr('is_significant') | list | length) > 0 else 'not-significant' }}">
-                                    {{ 'Statistical' if (statistical_tests.values() | selectattr('is_significant') | list | length) > 0 else 'No Significance' }}
-                                </span>
+
+                        <!-- PR AUC Comparison -->
+                        <div class="metric-comparison-card">
+                            <div class="metric-header">
+                                <h3>PR AUC</h3>
+                                <span class="metric-description">Precision-Recall Performance</span>
                             </div>
+                            <div class="metric-values">
+                                <div class="model-metric {{ 'better' if model1_results.discrimination.pr_auc > model2_results.discrimination.pr_auc else 'worse' if model1_results.discrimination.pr_auc < model2_results.discrimination.pr_auc else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model1_name }}</span>
+                                    <span class="metric-value">{{ model1_results.discrimination.pr_auc | round(3) }}</span>
+                                </div>
+                                <div class="model-metric {{ 'better' if model2_results.discrimination.pr_auc > model1_results.discrimination.pr_auc else 'worse' if model2_results.discrimination.pr_auc < model1_results.discrimination.pr_auc else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model2_name }}</span>
+                                    <span class="metric-value">{{ model2_results.discrimination.pr_auc | round(3) }}</span>
+                                </div>
+                            </div>
+                            {% if statistical_tests.bootstrap_auc.is_significant %}
+                            <div class="significance-indicator significant">
+                                <span>Statistically Significant</span>
+                            </div>
+                            {% else %}
+                            <div class="significance-indicator not-significant">
+                                <span>No Significant Difference</span>
+                            </div>
+                            {% endif %}
                         </div>
-                        <div class="stat-card">
-                            <div class="stat-value">{{ comparison_summary.recommendation_confidence }}</div>
-                            <div class="stat-label">Confidence Level</div>
-                            <div class="stat-difference">
-                                <span class="badge badge-{{ 'success' if comparison_summary.recommendation_confidence == 'High' else 'warning' if comparison_summary.recommendation_confidence == 'Medium' else 'light' }}">
-                                    {{ comparison_summary.recommendation_confidence }}
-                                </span>
+
+                        <!-- Calibration Quality -->
+                        <div class="metric-comparison-card">
+                            <div class="metric-header">
+                                <h3>Calibration Slope</h3>
+                                <span class="metric-description">Ideal = 1.0</span>
+                            </div>
+                            <div class="metric-values">
+                                {% set cal1_distance = (model1_results.calibration.calibration_slope - 1.0) | abs %}
+                                {% set cal2_distance = (model2_results.calibration.calibration_slope - 1.0) | abs %}
+                                <div class="model-metric {{ 'better' if cal1_distance < cal2_distance else 'worse' if cal1_distance > cal2_distance else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model1_name }}</span>
+                                    <span class="metric-value">{{ model1_results.calibration.calibration_slope | round(3) }}</span>
+                                </div>
+                                <div class="model-metric {{ 'better' if cal2_distance < cal1_distance else 'worse' if cal2_distance > cal1_distance else 'tie' }}">
+                                    <span class="model-name">{{ comparison_metadata.model2_name }}</span>
+                                    <span class="metric-value">{{ model2_results.calibration.calibration_slope | round(3) }}</span>
+                                </div>
+                            </div>
+                            <div class="significance-indicator neutral">
+                                <span>{{ comparison_summary.statistical_summary }}</span>
                             </div>
                         </div>
                     </div>
@@ -936,7 +1496,7 @@
 
                 <!-- Model Identity Cards -->
                 <div class="model-comparison-grid">
-                    <div class="model-card model1 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model1_name else '' }}">
+                    <div class="model-card model1">
                         <div class="model-header">
                             <div class="model-icon model1">1</div>
                             <div class="model-info">
@@ -964,7 +1524,7 @@
                         </div>
                     </div>
 
-                    <div class="model-card model2 {{ 'winner' if comparison_summary.recommended_model == comparison_metadata.model2_name else '' }}">
+                    <div class="model-card model2">
                         <div class="model-header">
                             <div class="model-icon model2">2</div>
                             <div class="model-info">
@@ -997,7 +1557,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">📈 Performance Comparison Dashboard</h3>
-                        <p class="card-subtitle">Comprehensive side-by-side performance metrics</p>
+                        <p class="card-subtitle">Comprehensive side-by-side performance metrics with explanations</p>
                     </div>
                     
                     <table class="comparison-table">
@@ -1007,15 +1567,48 @@
                                 <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
                                 <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
                                 <th class="diff-col">Difference</th>
-                                <th>Significance</th>
+                                <th>Statistical Test</th>
+                                <th class="explanation-col">Explanation</th>
                             </tr>
                         </thead>
                         <tbody>
+                            {% set metric_explanations = {
+                                'roc_auc': 'Area under ROC curve. Measures discrimination ability (0.5=random, 1.0=perfect). >0.8 is good.',
+                                'pr_auc': 'Area under Precision-Recall curve. Important for imbalanced datasets.',
+                                'brier_score': 'Overall prediction accuracy. Lower is better (0=perfect).',
+                                'ece': 'Expected Calibration Error. Average calibration error across bins. <0.05 is excellent.',
+                                'mce': 'Maximum Calibration Error. Worst calibration in any bin.',
+                                'ici': 'Integrated Calibration Index. Overall calibration quality.',
+                                'calibration_slope': 'Ideal=1.0. <1 means overprediction, >1 means underprediction.',
+                                'calibration_intercept': 'Ideal=0.0. >0 systematic overprediction, <0 systematic underprediction.',
+                                'hosmer_lemeshow_pvalue': 'Hosmer-Lemeshow goodness-of-fit test. p>0.05 indicates good calibration.',
+                                'sensitivity_at_threshold': 'True positive rate. Proportion of actual positives correctly identified.',
+                                'specificity_at_threshold': 'True negative rate. Proportion of actual negatives correctly identified.',
+                                'ppv': 'Positive Predictive Value. Probability that positive prediction is correct.',
+                                'npv': 'Negative Predictive Value. Probability that negative prediction is correct.'
+                            } %}
+                            
                             {% for metric_name, perf_diff in performance_differences.items() %}
                             <tr>
                                 <td><strong>{{ perf_diff.metric_name }}</strong></td>
-                                <td class="model1-col">{{ perf_diff.model1_value | round(3) }}</td>
-                                <td class="model2-col">{{ perf_diff.model2_value | round(3) }}</td>
+                                <td class="model1-col">
+                                    <span class="{{ 'better-value' if perf_diff.model1_value > perf_diff.model2_value and metric_name in ['roc_auc', 'pr_auc', 'sensitivity_at_threshold', 'specificity_at_threshold', 'ppv', 'npv', 'hosmer_lemeshow_pvalue'] else 'better-value' if perf_diff.model1_value < perf_diff.model2_value and metric_name in ['brier_score', 'ece', 'mce', 'ici', 'calibration_intercept'] else '' }}">
+                                        {% if metric_name == 'hosmer_lemeshow_pvalue' %}
+                                            {{ '< 0.001' if perf_diff.model1_value < 0.001 else ('< 0.01' if perf_diff.model1_value < 0.01 else (perf_diff.model1_value | round(3))) }}
+                                        {% else %}
+                                            {{ perf_diff.model1_value | round(3) }}
+                                        {% endif %}
+                                    </span>
+                                </td>
+                                <td class="model2-col">
+                                    <span class="{{ 'better-value' if perf_diff.model2_value > perf_diff.model1_value and metric_name in ['roc_auc', 'pr_auc', 'sensitivity_at_threshold', 'specificity_at_threshold', 'ppv', 'npv', 'hosmer_lemeshow_pvalue'] else 'better-value' if perf_diff.model2_value < perf_diff.model1_value and metric_name in ['brier_score', 'ece', 'mce', 'ici', 'calibration_intercept'] else '' }}">
+                                        {% if metric_name == 'hosmer_lemeshow_pvalue' %}
+                                            {{ '< 0.001' if perf_diff.model2_value < 0.001 else ('< 0.01' if perf_diff.model2_value < 0.01 else (perf_diff.model2_value | round(3))) }}
+                                        {% else %}
+                                            {{ perf_diff.model2_value | round(3) }}
+                                        {% endif %}
+                                    </span>
+                                </td>
                                 <td class="diff-col">
                                     <span class="performance-diff {{ 'positive' if perf_diff.absolute_difference > 0 else 'negative' if perf_diff.absolute_difference < 0 else 'neutral' }}">
                                         {{ perf_diff.absolute_difference | round(3) }}
@@ -1027,17 +1620,15 @@
                                         <span class="significance-badge {{ 'significant' if statistical_tests[test_name].is_significant else 'not-significant' }}">
                                             {{ 'Significant' if statistical_tests[test_name].is_significant else 'Not Significant' }}
                                         </span>
-                                        <div class="p-value">p={{ '< 0.0001' if statistical_tests[test_name].p_value is not none and statistical_tests[test_name].p_value < 0.0001 else (statistical_tests[test_name].p_value | round(4) if statistical_tests[test_name].p_value is not none else 'N/A') }}</div>
-                                        {% if perf_diff.clinical_significance %}
-                                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">{{ perf_diff.clinical_significance }}</div>
-                                        {% endif %}
+                                        <div class="p-value">p={{ '< 0.001' if statistical_tests[test_name].p_value is not none and statistical_tests[test_name].p_value < 0.001 else ('< 0.01' if statistical_tests[test_name].p_value is not none and statistical_tests[test_name].p_value < 0.01 else (statistical_tests[test_name].p_value | round(3) if statistical_tests[test_name].p_value is not none else 'N/A')) }}</div>
                                     {% else %}
-                                        {% if perf_diff.clinical_significance %}
-                                        <div style="font-size: 0.85rem;">{{ perf_diff.clinical_significance }}</div>
-                                        {% else %}
                                         <span class="text-muted">N/A</span>
-                                        {% endif %}
                                     {% endif %}
+                                </td>
+                                <td class="explanation-col">
+                                    <div class="metric-explanation">
+                                        {{ metric_explanations.get(metric_name, 'Performance metric for model comparison') }}
+                                    </div>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -1045,51 +1636,62 @@
                     </table>
                 </div>
 
-                <!-- Statistical Significance Summary -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">🧪 Statistical Significance Summary</h3>
-                        <p class="card-subtitle">Overview of all statistical tests performed</p>
-                    </div>
-                    
-                    <div class="grid cols-2">
-                        <div>
-                            <h4 style="color: var(--significance-purple); margin-bottom: 1rem;">📊 Test Results</h4>
-                            <ul style="list-style: none; padding: 0;">
-                                {% for test_name, test_result in statistical_tests.items() %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>{{ test_result.test_name }}:</strong>
-                                    <span class="significance-badge {{ 'significant' if test_result.is_significant else 'not-significant' }}">
-                                        {{ 'Significant' if test_result.is_significant else 'Not Significant' }}
-                                    </span>
-                                    {% if test_result.p_value is not none %}
-                                    <div class="p-value">p-value: {{ '< 0.0001' if test_result.p_value < 0.0001 else (test_result.p_value | round(4)) }}</div>
-                                    {% endif %}
-                                </li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-                        <div>
-                            <h4 style="color: var(--primary); margin-bottom: 1rem;">📋 Summary Statistics</h4>
-                            <ul style="list-style: none; padding: 0; font-size: 0.9rem;">
-                                <li><strong>Total Tests:</strong> {{ statistical_tests | length }}</li>
-                                <li><strong>Significant Results:</strong> {{ statistical_tests.values() | selectattr('is_significant') | list | length }}</li>
-                                <li><strong>Effect Sizes Available:</strong> {{ statistical_tests.values() | selectattr('effect_size') | list | length }}</li>
-                                <li><strong>Statistical Summary:</strong> {{ comparison_summary.statistical_summary }}</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <!-- Discrimination Comparison Tab -->
             <div id="discrimination" class="tab-content">
+                <!-- Discrimination Analysis Introduction -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">🎯 Understanding Discrimination Analysis</h2>
+                        <p class="card-subtitle">How well can each model distinguish between positive and negative cases?</p>
+                    </div>
+                    
+                    <div class="explanation-content">
+                        <div class="explanation-grid">
+                            <div class="explanation-card">
+                                <h4>📈 ROC Curve (Receiver Operating Characteristic)</h4>
+                                <p>The ROC curve plots <strong>Sensitivity</strong> (True Positive Rate) vs <strong>1-Specificity</strong> (False Positive Rate) at different threshold values.</p>
+                                <ul>
+                                    <li><strong>Perfect curve</strong>: Goes straight up to the top-left corner (AUC = 1.0)</li>
+                                    <li><strong>Random performance</strong>: Diagonal line from bottom-left to top-right (AUC = 0.5)</li>
+                                    <li><strong>Clinical interpretation</strong>: AUC >0.8 is good, >0.9 is excellent for medical applications</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>📊 PR Curve (Precision-Recall)</h4>
+                                <p>The PR curve plots <strong>Precision</strong> (PPV) vs <strong>Recall</strong> (Sensitivity) and is especially important for imbalanced datasets.</p>
+                                <ul>
+                                    <li><strong>Why it matters</strong>: More sensitive to class imbalance than ROC curves</li>
+                                    <li><strong>Baseline</strong>: Random performance equals the prevalence rate</li>
+                                    <li><strong>Clinical value</strong>: Shows how precision changes as you try to catch more cases</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>🎲 Score Distributions</h4>
+                                <p>Histograms show how predicted probabilities are distributed for positive vs negative cases.</p>
+                                <ul>
+                                    <li><strong>Good separation</strong>: Positive cases have higher predicted scores</li>
+                                    <li><strong>Poor separation</strong>: Overlapping distributions indicate difficulty distinguishing cases</li>
+                                    <li><strong>Calibration hint</strong>: Shape suggests how well-calibrated the probabilities are</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Combined ROC and PR Comparison -->
                 <div class="grid cols-1">
                     <div class="viz-container comparison">
                         <div class="viz-header">
                             <h3 class="viz-title">🎯 Combined ROC Curve Comparison</h3>
-                            <p class="viz-subtitle">Receiver Operating Characteristic curves with statistical significance testing</p>
+                            <p class="viz-subtitle">ROC curves show discrimination ability - the closer to the top-left corner, the better. The diagonal line represents random chance.</p>
+                            <div class="interpretation-guide">
+                                <span class="guide-item"><strong>Reading the curve:</strong> Higher curves = better discrimination</span>
+                                <span class="guide-item"><strong>AUC interpretation:</strong> 0.5=random, 0.7=fair, 0.8=good, 0.9=excellent</span>
+                            </div>
                         </div>
                         <div class="viz-content comparison-roc">
                             {% if fig_roc_comparison %}
@@ -1108,7 +1710,11 @@
                     <div class="viz-container comparison">
                         <div class="viz-header">
                             <h3 class="viz-title">📈 Combined Precision-Recall Comparison</h3>
-                            <p class="viz-subtitle">Precision-Recall curves with bootstrap confidence intervals</p>
+                            <p class="viz-subtitle">PR curves are especially important for imbalanced datasets. Higher curves indicate better performance.</p>
+                            <div class="interpretation-guide">
+                                <span class="guide-item"><strong>Why PR matters:</strong> More sensitive to class imbalance than ROC</span>
+                                <span class="guide-item"><strong>Baseline:</strong> Random performance = prevalence rate ({{ (model1_results.validation.prevalence * 100) | round(1) }}%)</span>
+                            </div>
                         </div>
                         <div class="viz-content comparison-pr">
                             {% if fig_pr_comparison %}
@@ -1293,41 +1899,93 @@
 
             <!-- Calibration Comparison Tab -->
             <div id="calibration" class="tab-content">
-                <!-- Side-by-side Reliability Plots -->
+                <!-- Calibration Analysis Introduction -->
                 <div class="card">
                     <div class="card-header">
-                        <h3 class="card-title">⚖️ Calibration Plot Comparison</h3>
-                        <p class="card-subtitle">Reliability diagrams showing predicted vs observed event rates</p>
+                        <h2 class="card-title">⚖️ Understanding Calibration Analysis</h2>
+                        <p class="card-subtitle">How well do predicted probabilities match actual outcome rates?</p>
                     </div>
                     
-                    <div class="side-by-side">
-                        <div class="viz-container model1">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Calibration</h4>
-                                <p class="viz-subtitle">Predicted vs observed probability</p>
+                    <div class="explanation-content">
+                        <div class="explanation-grid">
+                            <div class="explanation-card">
+                                <h4>📊 Calibration Plots (Reliability Diagrams)</h4>
+                                <p>Calibration plots show how well predicted probabilities match observed outcome rates across different risk groups.</p>
+                                <ul>
+                                    <li><strong>Perfect calibration</strong>: Points lie exactly on the diagonal line (predicted = observed)</li>
+                                    <li><strong>Over-prediction</strong>: Points below the line (model predicts higher risk than observed)</li>
+                                    <li><strong>Under-prediction</strong>: Points above the line (model predicts lower risk than observed)</li>
+                                    <li><strong>Clinical impact</strong>: Poor calibration can lead to incorrect treatment decisions</li>
+                                </ul>
                             </div>
-                            <div class="viz-content reliability">
-                                {% if model1_plots.fig_reliability %}
-                                {{ model1_plots.fig_reliability | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model1_name }} calibration plot not available</p>
-                                </div>
-                                {% endif %}
+                            
+                            <div class="explanation-card">
+                                <h4>📈 Calibration Metrics</h4>
+                                <p>Quantitative measures that assess different aspects of calibration performance.</p>
+                                <ul>
+                                    <li><strong>Brier Score</strong>: Lower is better (0 = perfect, 0.25 = random for balanced data)</li>
+                                    <li><strong>ECE</strong>: Expected Calibration Error - average calibration error across bins</li>
+                                    <li><strong>MCE</strong>: Maximum Calibration Error - worst calibration error in any bin</li>
+                                    <li><strong>Calibration Slope</strong>: Should be close to 1.0 for good calibration</li>
+                                    <li><strong>Calibration Intercept</strong>: Should be close to 0.0 for good calibration</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>🧪 Hosmer-Lemeshow Test</h4>
+                                <p>Statistical test that evaluates overall calibration by comparing observed vs expected events across risk groups.</p>
+                                <ul>
+                                    <li><strong>Null hypothesis</strong>: Model is well calibrated (good fit)</li>
+                                    <li><strong>p > 0.05</strong>: Evidence of good calibration (fail to reject null)</li>
+                                    <li><strong>p ≤ 0.05</strong>: Evidence of poor calibration (reject null)</li>
+                                    <li><strong>Clinical note</strong>: Very large samples can make small deviations significant</li>
+                                </ul>
                             </div>
                         </div>
-
-                        <div class="viz-container model2">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Calibration</h4>
-                                <p class="viz-subtitle">Predicted vs observed probability</p>
+                        
+                        <div class="clinical-context">
+                            <h4>🏥 Clinical Importance of Calibration</h4>
+                            <p>Calibration is crucial for clinical decision-making because it affects the interpretation of individual risk predictions:</p>
+                            <div class="context-points">
+                                <div class="context-point">
+                                    <strong>Treatment Thresholds:</strong> If a model says "15% risk" but actual risk is 25%, treatment decisions based on 15% threshold will be incorrect.
+                                </div>
+                                <div class="context-point">
+                                    <strong>Patient Communication:</strong> Patients need accurate risk estimates to make informed decisions about their care.
+                                </div>
+                                <div class="context-point">
+                                    <strong>Resource Allocation:</strong> Healthcare systems allocate resources based on predicted risk levels - poor calibration leads to inefficient allocation.
+                                </div>
                             </div>
-                            <div class="viz-content reliability">
-                                {% if model2_plots.fig_reliability %}
-                                {{ model2_plots.fig_reliability | safe }}
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Unified Calibration Plot -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">⚖️ Unified Calibration Plot Comparison</h3>
+                        <p class="card-subtitle">Both models on the same reliability diagram - easier to compare calibration performance</p>
+                    </div>
+                    
+                    <div class="unified-calibration-container">
+                        <div class="viz-container comparison calibration-unified">
+                            <div class="viz-header">
+                                <h4 class="viz-title">📊 Combined Calibration Analysis</h4>
+                                <p class="viz-subtitle">Predicted vs observed event rates with perfect calibration reference line</p>
+                                <div class="interpretation-guide">
+                                    <span class="guide-item"><strong>Perfect calibration:</strong> Points on the diagonal line</span>
+                                    <span class="guide-item"><strong>Under-prediction:</strong> Points above the line</span>
+                                    <span class="guide-item"><strong>Over-prediction:</strong> Points below the line</span>
+                                </div>
+                            </div>
+                            <div class="viz-content calibration-comparison">
+                                {% if fig_calibration_comparison %}
+                                {{ fig_calibration_comparison | safe }}
                                 {% else %}
                                 <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model2_name }} calibration plot not available</p>
+                                    <p>Unified calibration plot not available</p>
+                                    <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
                                 </div>
                                 {% endif %}
                             </div>
@@ -1339,7 +1997,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">📊 Risk Stratification Comparison</h3>
-                        <p class="card-subtitle">Performance across different risk groups (0-20%, 20-40%, 40-60%, 60-80%, 80-100%)</p>
+                        <p class="card-subtitle">Performance across {{ model1_results.calibration.deciles.n | length if model1_results.calibration.deciles and model1_results.calibration.deciles.n else 'multiple' }} risk groups based on predicted probability bins</p>
                     </div>
                     
                     <div class="side-by-side">
@@ -1381,7 +2039,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">📋 Calibration Metrics Comparison</h3>
-                        <p class="card-subtitle">Side-by-side calibration performance metrics with clinical interpretation</p>
+                        <p class="card-subtitle">Side-by-side calibration performance metrics with clinical interpretation and explanations</p>
                     </div>
                     
                     <table class="comparison-table">
@@ -1392,9 +2050,24 @@
                                 <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
                                 <th class="diff-col">Difference</th>
                                 <th>Clinical Interpretation</th>
+                                <th class="explanation-col">Explanation</th>
                             </tr>
                         </thead>
                         <tbody>
+                            {% set calibration_metric_explanations = {
+                                'brier_score': 'Overall prediction accuracy. Lower is better (0=perfect, 0.25=random).',
+                                'ece': 'Expected Calibration Error. Average calibration error across bins. <0.05 is excellent.',
+                                'mce': 'Maximum Calibration Error. Worst calibration error in any bin.',
+                                'ici': 'Integrated Calibration Index. Overall calibration quality measure.',
+                                'calibration_slope': 'Ideal=1.0. <1 means overprediction, >1 means underprediction.',
+                                'calibration_intercept': 'Ideal=0.0. >0 systematic overprediction, <0 systematic underprediction.',
+                                'hosmer_lemeshow_pvalue': 'Hosmer-Lemeshow goodness-of-fit test. p>0.05 indicates good calibration.',
+                                'brier_skill_score': 'Improvement over baseline. >0 means better than always predicting prevalence.',
+                                'brier_reliability': 'Reliability component of Brier score. Lower indicates better calibration.',
+                                'brier_resolution': 'Resolution component of Brier score. Higher indicates better discrimination.',
+                                'brier_uncertainty': 'Uncertainty component - baseline difficulty of data.',
+                                'brier_baseline': 'Baseline Brier score (always predicting prevalence rate).'
+                            } %}
                             <tr>
                                 <td><strong>Brier Score</strong></td>
                                 <td class="model1-col">{{ model1_results.calibration.brier_score | round(4) }}</td>
@@ -1414,6 +2087,7 @@
                                         Comparable overall performance
                                     {% endif %}
                                 </td>
+                                <td class="explanation-col">{{ calibration_metric_explanations.brier_score }}</td>
                             </tr>
                             {% if model1_results.calibration.ece is not none and model2_results.calibration.ece is not none %}
                             <tr>
@@ -1435,6 +2109,7 @@
                                         Similar calibration quality
                                     {% endif %}
                                 </td>
+                                <td class="explanation-col">{{ calibration_metric_explanations.ece }}</td>
                             </tr>
                             {% endif %}
                             {% if model1_results.calibration.calibration_intercept is not none and model2_results.calibration.calibration_intercept is not none %}
@@ -1455,6 +2130,7 @@
                                         Systematic calibration difference detected
                                     {% endif %}
                                 </td>
+                                <td class="explanation-col">{{ calibration_metric_explanations.calibration_intercept }}</td>
                             </tr>
                             {% endif %}
                             {% if model1_results.calibration.calibration_slope is not none and model2_results.calibration.calibration_slope is not none %}
@@ -1477,6 +2153,7 @@
                                         {{ comparison_metadata.model1_name }} may be less conservative
                                     {% endif %}
                                 </td>
+                                <td class="explanation-col">{{ calibration_metric_explanations.calibration_slope }}</td>
                             </tr>
                             {% endif %}
                             {% if model1_results.calibration.mce is not none and model2_results.calibration.mce is not none %}
@@ -1499,6 +2176,7 @@
                                         Similar worst-case calibration performance
                                     {% endif %}
                                 </td>
+                                <td class="explanation-col">{{ calibration_metric_explanations.mce }}</td>
                             </tr>
                             {% endif %}
                             {% if model1_results.calibration.ici is not none and model2_results.calibration.ici is not none %}
@@ -1703,210 +2381,18 @@
                     </table>
                 </div>
 
-                <!-- Calibration Analysis Summary -->
+                <!-- Risk-Stratified Calibration Comparison -->
                 <div class="card">
                     <div class="card-header">
-                        <h3 class="card-title">🔍 Calibration Analysis Summary</h3>
+                        <h3 class="card-title">📊 Risk-Stratified Calibration Comparison</h3>
+                        <p class="card-subtitle">Performance across {{ model1_results.calibration.deciles.n | length if model1_results.calibration.deciles and model1_results.calibration.deciles.n else 'multiple' }} risk groups based on predicted probability bins</p>
                     </div>
                     
-                    <div class="grid cols-2">
-                        <div>
-                            <h4 style="color: var(--model1-primary); margin-bottom: 1rem;">{{ comparison_metadata.model1_name }} Calibration</h4>
-                            <ul style="list-style: none; padding: 0;">
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Brier Score:</strong> {{ model1_results.calibration.brier_score | round(4) }}
-                                    - {{ "Excellent" if model1_results.calibration.brier_score < 0.1 else "Good" if model1_results.calibration.brier_score < 0.15 else "Fair" if model1_results.calibration.brier_score < 0.2 else "Poor" }} overall performance
-                                </li>
-                                {% if model1_results.calibration.ece is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>ECE:</strong> {{ (model1_results.calibration.ece * 100) | round(2) }}%
-                                    - {{ "Excellent" if model1_results.calibration.ece < 0.05 else "Good" if model1_results.calibration.ece < 0.1 else "Fair" if model1_results.calibration.ece < 0.15 else "Poor" }} calibration
-                                </li>
-                                {% endif %}
-                                {% if model1_results.calibration.mce is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>MCE:</strong> {{ (model1_results.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
-                                </li>
-                                {% endif %}
-                                {% if model1_results.calibration.ici is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>ICI:</strong> {{ (model1_results.calibration.ici * 100) | round(2) }}% - Integrated calibration index
-                                </li>
-                                {% endif %}
-                                {% if model1_results.calibration.deciles.get('spiegelhalter_pvalue') is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Spiegelhalter Test:</strong> {{ "Pass" if model1_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 else "Fail" }} (p={{ model1_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }})
-                                </li>
-                                {% endif %}
-                                {% if model1_metrics_summary.calibration.brier_skill_score is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Brier Skill Score:</strong> {{ model1_metrics_summary.calibration.brier_skill_score | round(3) }}
-                                    - {{ "Better than baseline" if model1_metrics_summary.calibration.brier_skill_score > 0 else "Worse than baseline" if model1_metrics_summary.calibration.brier_skill_score < 0 else "Same as baseline" }}
-                                </li>
-                                {% endif %}
-                                {% if model1_results.calibration.calibration_slope is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Calibration Slope:</strong> {{ model1_results.calibration.calibration_slope | round(3) }}
-                                    - {{ "Well-calibrated" if 0.8 <= model1_results.calibration.calibration_slope <= 1.2 else "Overprediction" if model1_results.calibration.calibration_slope < 1 else "Underprediction" }}
-                                </li>
-                                {% endif %}
-                                <li style="padding: 0.5rem 0;">
-                                    <strong>Assessment:</strong> {{ "Well-calibrated model" if model1_results.calibration.brier_score < 0.15 else "Moderately calibrated" if model1_results.calibration.brier_score < 0.2 else "Poorly calibrated model" }}
-                                </li>
-                            </ul>
-                        </div>
-                        <div>
-                            <h4 style="color: var(--model2-primary); margin-bottom: 1rem;">{{ comparison_metadata.model2_name }} Calibration</h4>
-                            <ul style="list-style: none; padding: 0;">
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Brier Score:</strong> {{ model2_results.calibration.brier_score | round(4) }}
-                                    - {{ "Excellent" if model2_results.calibration.brier_score < 0.1 else "Good" if model2_results.calibration.brier_score < 0.15 else "Fair" if model2_results.calibration.brier_score < 0.2 else "Poor" }} overall performance
-                                </li>
-                                {% if model2_results.calibration.ece is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>ECE:</strong> {{ (model2_results.calibration.ece * 100) | round(2) }}%
-                                    - {{ "Excellent" if model2_results.calibration.ece < 0.05 else "Good" if model2_results.calibration.ece < 0.1 else "Fair" if model2_results.calibration.ece < 0.15 else "Poor" }} calibration
-                                </li>
-                                {% endif %}
-                                {% if model2_results.calibration.mce is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>MCE:</strong> {{ (model2_results.calibration.mce * 100) | round(2) }}% - Worst-case calibration error
-                                </li>
-                                {% endif %}
-                                {% if model2_results.calibration.ici is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>ICI:</strong> {{ (model2_results.calibration.ici * 100) | round(2) }}% - Integrated calibration index
-                                </li>
-                                {% endif %}
-                                {% if model2_results.calibration.deciles.get('spiegelhalter_pvalue') is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Spiegelhalter Test:</strong> {{ "Pass" if model2_results.calibration.deciles.get('spiegelhalter_pvalue') > 0.05 else "Fail" }} (p={{ model2_results.calibration.deciles.get('spiegelhalter_pvalue') | round(4) }})
-                                </li>
-                                {% endif %}
-                                {% if model2_metrics_summary.calibration.brier_skill_score is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Brier Skill Score:</strong> {{ model2_metrics_summary.calibration.brier_skill_score | round(3) }}
-                                    - {{ "Better than baseline" if model2_metrics_summary.calibration.brier_skill_score > 0 else "Worse than baseline" if model2_metrics_summary.calibration.brier_skill_score < 0 else "Same as baseline" }}
-                                </li>
-                                {% endif %}
-                                {% if model2_results.calibration.calibration_slope is not none %}
-                                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>Calibration Slope:</strong> {{ model2_results.calibration.calibration_slope | round(3) }}
-                                    - {{ "Well-calibrated" if 0.8 <= model2_results.calibration.calibration_slope <= 1.2 else "Overprediction" if model2_results.calibration.calibration_slope < 1 else "Underprediction" }}
-                                </li>
-                                {% endif %}
-                                <li style="padding: 0.5rem 0;">
-                                    <strong>Assessment:</strong> {{ "Well-calibrated model" if model2_results.calibration.brier_score < 0.15 else "Moderately calibrated" if model2_results.calibration.brier_score < 0.2 else "Poorly calibrated model" }}
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <!-- Comparative Analysis -->
-                    <div class="recommendation" style="margin-top: 2rem;">
-                        <h4>🎯 Calibration Comparison Summary</h4>
-                        {% set brier_diff = model2_results.calibration.brier_score - model1_results.calibration.brier_score %}
-                        
-                        <p><strong>Brier Score Difference:</strong> 
-                            <span class="performance-diff {{ 'negative' if brier_diff > 0 else 'positive' if brier_diff < 0 else 'neutral' }}">
-                                {{ brier_diff | round(4) }}
-                            </span>
-                            {% if statistical_tests.get('bootstrap_brier') %}
-                            <span class="significance-badge {{ 'significant' if statistical_tests.bootstrap_brier.is_significant else 'not-significant' }}">
-                                {{ 'Statistically Significant' if statistical_tests.bootstrap_brier.is_significant else 'Not Significant' }}
-                            </span>
-                            {% endif %}
+                    {% if model1_results.calibration.risk_stratified is not none and model2_results.calibration.risk_stratified is not none %}
+                    <div style="padding: 1.5rem;">
+                        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">
+                            Calibration performance comparison across risk groups (tertiles based on predicted probabilities).
                         </p>
-                        
-                        <p><strong>Winner:</strong> 
-                            {% if brier_diff < -0.01 %}
-                                {{ comparison_metadata.model2_name }} shows superior calibration (lower Brier score)
-                            {% elif brier_diff > 0.01 %}
-                                {{ comparison_metadata.model1_name }} shows superior calibration (lower Brier score)
-                            {% else %}
-                                Both models show comparable calibration performance
-                            {% endif %}
-                        </p>
-                        
-                        <p><strong>Clinical Impact:</strong> 
-                            {% if brier_diff|abs > 0.02 %}
-                                The calibration difference is clinically meaningful and may impact decision-making
-                            {% else %}
-                                The calibration difference is small and unlikely to impact clinical decisions
-                            {% endif %}
-                        </p>
-                        
-                        {% if model1_metrics_summary.calibration.ece is not none and model2_metrics_summary.calibration.ece is not none %}
-                        {% set ece_diff = model2_metrics_summary.calibration.ece - model1_metrics_summary.calibration.ece %}
-                        <p><strong>ECE Comparison:</strong> 
-                            <span class="performance-diff {{ 'negative' if ece_diff > 0 else 'positive' if ece_diff < 0 else 'neutral' }}">
-                                {{ (ece_diff * 100) | round(2) }}%
-                            </span>
-                            {% if ece_diff < -0.02 %}
-                                - {{ comparison_metadata.model2_name }} shows better calibration accuracy
-                            {% elif ece_diff > 0.02 %}
-                                - {{ comparison_metadata.model1_name }} shows better calibration accuracy
-                            {% else %}
-                                - Both models show similar calibration accuracy
-                            {% endif %}
-                        </p>
-                        {% endif %}
-                        
-                        {% if model1_metrics_summary.calibration.brier_skill_score is not none and model2_metrics_summary.calibration.brier_skill_score is not none %}
-                        {% set bss_diff = model2_metrics_summary.calibration.brier_skill_score - model1_metrics_summary.calibration.brier_skill_score %}
-                        <p><strong>Brier Skill Score Comparison:</strong> 
-                            <span class="performance-diff {{ 'positive' if bss_diff > 0 else 'negative' if bss_diff < 0 else 'neutral' }}">
-                                {{ bss_diff | round(3) }}
-                            </span>
-                            {% if bss_diff > 0.01 %}
-                                - {{ comparison_metadata.model2_name }} shows better improvement over baseline
-                            {% elif bss_diff < -0.01 %}
-                                - {{ comparison_metadata.model1_name }} shows better improvement over baseline
-                            {% else %}
-                                - Both models show similar improvement over baseline
-                            {% endif %}
-                        </p>
-                        {% endif %}
-                        
-                        {% if model1_results.calibration.calibration_slope is not none and model2_results.calibration.calibration_slope is not none %}
-                        {% set slope_diff = model2_results.calibration.calibration_slope - model1_results.calibration.calibration_slope %}
-                        <p><strong>Calibration Slope Comparison:</strong> 
-                            <span class="performance-diff {{ 'positive' if slope_diff|abs < 0.1 else 'negative' }}">
-                                {{ slope_diff | round(3) }}
-                            </span>
-                            {% if slope_diff|abs < 0.1 %}
-                                - Both models show similar calibration slopes
-                            {% elif slope_diff > 0.1 %}
-                                - {{ comparison_metadata.model2_name }} may be less conservative
-                            {% else %}
-                                - {{ comparison_metadata.model1_name }} may be less conservative
-                            {% endif %}
-                        </p>
-                        {% endif %}
-                        
-                        {% if model1_results.calibration.cox_calibration is not none and model2_results.calibration.cox_calibration is not none %}
-                        <p><strong>Cox Calibration Test Comparison:</strong> 
-                            {% set cox1 = model1_results.calibration.cox_calibration %}
-                            {% set cox2 = model2_results.calibration.cox_calibration %}
-                            {% if cox1.well_calibrated and cox2.well_calibrated %}
-                                Both models pass Cox calibration test - excellent reliability
-                            {% elif cox1.well_calibrated and not cox2.well_calibrated %}
-                                <span style="color: var(--model1-primary); font-weight: 600;">{{ comparison_metadata.model1_name }} shows superior calibration</span> (passes Cox test)
-                            {% elif not cox1.well_calibrated and cox2.well_calibrated %}
-                                <span style="color: var(--model2-primary); font-weight: 600;">{{ comparison_metadata.model2_name }} shows superior calibration</span> (passes Cox test)
-                            {% else %}
-                                Both models show calibration issues (fail Cox test) - consider recalibration
-                            {% endif %}
-                        </p>
-                        {% endif %}
-                        
-                        <!-- Risk-Stratified Calibration Comparison -->
-                        {% if model1_results.calibration.risk_stratified is not none and model2_results.calibration.risk_stratified is not none %}
-                        <div style="margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--background);">
-                            <h4 style="color: var(--primary); margin-bottom: 1rem;">📊 Risk-Stratified Calibration Comparison</h4>
-                            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">
-                                Calibration performance comparison across risk groups (tertiles based on predicted probabilities).
-                            </p>
                             
                             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
                                 {% for risk_level in ['low', 'medium', 'high'] %}
@@ -1974,107 +2460,51 @@
                         </div>
                         {% endif %}
                     </div>
-                </div>
             </div>
 
             <!-- Threshold Analysis Tab -->
             <div id="thresholds" class="tab-content">
-                <!-- Threshold Performance Matrix -->
-                <div class="viz-container comparison">
-                    <div class="viz-header">
-                        <h3 class="viz-title">🎚️ Threshold Performance Matrix</h3>
-                        <p class="viz-subtitle">Comprehensive comparison of performance metrics across different thresholds</p>
-                    </div>
-                    <div class="viz-content threshold-matrix">
-                        {% if fig_threshold_matrix %}
-                        {{ fig_threshold_matrix | safe }}
-                        {% else %}
-                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                            <p>Threshold performance matrix not available</p>
-                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
 
                 <!-- Key Threshold Definitions -->
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">📋 Key Threshold Definitions</h3>
-                        <p class="card-subtitle">Understanding optimal thresholds and their clinical significance</p>
+                        <p class="card-subtitle">Understanding optimal thresholds with actual values for both models</p>
                     </div>
                     
-                    <div class="grid cols-2">
-                        <div class="card" style="border-left: 4px solid var(--primary);">
-                            <div class="card-header">
-                                <h4 class="card-title" style="font-size: 1.1rem;">🎯 YOUDEN_OPT</h4>
-                                <p class="card-subtitle">Youden's J Statistic Optimal</p>
-                            </div>
-                            <p style="font-size: 0.9rem; line-height: 1.5;">
-                                Maximizes <strong>Sensitivity + Specificity - 1</strong>. 
-                                Best balance between detecting true positives and avoiding false positives.
-                                Ideal for screening where both sensitivity and specificity are equally important.
-                            </p>
-                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
-                                <strong>Clinical Use:</strong> General screening, balanced diagnostic accuracy
-                            </div>
-                        </div>
-
-                        <div class="card" style="border-left: 4px solid var(--success);">
-                            <div class="card-header">
-                                <h4 class="card-title" style="font-size: 1.1rem;">🩺 SENS95</h4>
-                                <p class="card-subtitle">95% Sensitivity Threshold</p>
-                            </div>
-                            <p style="font-size: 0.9rem; line-height: 1.5;">
-                                Ensures <strong>95% sensitivity</strong> while maximizing specificity.
-                                Minimizes false negatives - critical when missing cases has serious consequences.
-                            </p>
-                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
-                                <strong>Clinical Use:</strong> High-stakes screening, cancer detection, emergency triage
-                            </div>
-                        </div>
-
-                        <div class="card" style="border-left: 4px solid var(--warning);">
-                            <div class="card-header">
-                                <h4 class="card-title" style="font-size: 1.1rem;">🎯 F1_OPT</h4>
-                                <p class="card-subtitle">F1 Score Optimal</p>
-                            </div>
-                            <p style="font-size: 0.9rem; line-height: 1.5;">
-                                Maximizes <strong>harmonic mean of Precision and Recall</strong>.
-                                Best balance between positive predictive value and sensitivity.
-                            </p>
-                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
-                                <strong>Clinical Use:</strong> Resource allocation, treatment decisions, precision medicine
-                            </div>
-                        </div>
-
-                        <div class="card" style="border-left: 4px solid var(--info);">
-                            <div class="card-header">
-                                <h4 class="card-title" style="font-size: 1.1rem;">📈 LIFT_OPT</h4>
-                                <p class="card-subtitle">Lift Optimal</p>
-                            </div>
-                            <p style="font-size: 0.9rem; line-height: 1.5;">
-                                Maximizes <strong>positive predictive value improvement</strong> over baseline.
-                                Best for targeted interventions where resources are limited.
-                            </p>
-                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
-                                <strong>Clinical Use:</strong> Targeted screening, resource optimization, population health
-                            </div>
-                        </div>
-
-                        <div class="card" style="border-left: 4px solid var(--danger);">
-                            <div class="card-header">
-                                <h4 class="card-title" style="font-size: 1.1rem;">🩹 PPV95</h4>
-                                <p class="card-subtitle">95% Positive Predictive Value</p>
-                            </div>
-                            <p style="font-size: 0.9rem; line-height: 1.5;">
-                                Ensures <strong>95% positive predictive value</strong> while maximizing sensitivity.
-                                Minimizes false positives - critical when false alarms are costly.
-                            </p>
-                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--light); border-radius: 6px;">
-                                <strong>Clinical Use:</strong> Confirmatory testing, expensive interventions, patient anxiety
-                            </div>
-                        </div>
+                    <!-- Threshold Values Comparison Table -->
+                    <div style="margin-bottom: 2rem;">
+                        <table class="comparison-table">
+                            <thead>
+                                <tr>
+                                    <th>Threshold Type</th>
+                                    <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
+                                    <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
+                                    <th class="explanation-col">Explanation</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% set threshold_explanations = {
+                                    'youden_optimal': 'Maximizes Sensitivity + Specificity - 1. Best balance between detecting true positives and avoiding false positives. Ideal for screening where both sensitivity and specificity are equally important.',
+                                    'sens_95': 'Ensures 95% sensitivity while maximizing specificity. Minimizes false negatives - critical when missing cases has serious consequences.',
+                                    'f1_optimal': 'Best balance between precision and recall for overall accuracy - minimizes both false positives and false negatives.',
+                                    'ppv_95': 'Ensures 95% of positive predictions are correct, minimizes false alarms'
+                                } %}
+                                
+                                {% for threshold_key, explanation in threshold_explanations.items() %}
+                                {% set model1_val = model1_results.optimal_thresholds.get(threshold_key) %}
+                                {% set model2_val = model2_results.optimal_thresholds.get(threshold_key) %}
+                                {% if model1_val is not none and model2_val is not none %}
+                                <tr>
+                                    <td><strong>{{ threshold_key.replace('_optimal', '').replace('_', ' ').title().replace('Sens 95', 'Sens95').replace('Ppv 95', 'PPV95') }}</strong></td>
+                                    <td class="model1-col" style="font-family: 'Courier New', monospace; font-weight: 600;">{{ model1_val | round(3) }}</td>
+                                    <td class="model2-col" style="font-family: 'Courier New', monospace; font-weight: 600;">{{ model2_val | round(3) }}</td>
+                                    <td class="explanation-col">{{ explanation }}</td>
+                                </tr>
+                                {% endif %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -2162,47 +2592,6 @@
                     </div>
                 </div>
 
-                <!-- Threshold Performance Heatmaps -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">🔥 Individual Model Threshold Heatmaps</h3>
-                        <p class="card-subtitle">Detailed threshold performance visualization for each model</p>
-                    </div>
-                    
-                    <div class="side-by-side">
-                        <div class="viz-container model1">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Performance Heatmap</h4>
-                                <p class="viz-subtitle">Metrics across threshold range</p>
-                            </div>
-                            <div class="viz-content heatmap">
-                                {% if model1_plots.fig_threshold_heatmap %}
-                                {{ model1_plots.fig_threshold_heatmap | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model1_name }} threshold heatmap not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="viz-container model2">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Performance Heatmap</h4>
-                                <p class="viz-subtitle">Metrics across threshold range</p>
-                            </div>
-                            <div class="viz-content heatmap">
-                                {% if model2_plots.fig_threshold_heatmap %}
-                                {{ model2_plots.fig_threshold_heatmap | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model2_name }} threshold heatmap not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
 
 
@@ -2231,10 +2620,6 @@
                                     <strong>High Precision:</strong> PPV95
                                     <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false positives</div>
                                 </li>
-                                <li style="padding: 0.5rem 0;">
-                                    <strong>Resource Optimization:</strong> LIFT_OPT
-                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Best return on intervention</div>
-                                </li>
                             </ul>
                         </div>
                         <div>
@@ -2251,10 +2636,6 @@
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
                                     <strong>High Precision:</strong> PPV95
                                     <div style="font-size: 0.85rem; color: var(--text-muted);">Minimize false positives</div>
-                                </li>
-                                <li style="padding: 0.5rem 0;">
-                                    <strong>Resource Optimization:</strong> LIFT_OPT
-                                    <div style="font-size: 0.85rem; color: var(--text-muted);">Best return on intervention</div>
                                 </li>
                             </ul>
                         </div>
@@ -2276,10 +2657,6 @@
                             This reduces unnecessary follow-up testing and patient anxiety.
                         </p>
                         
-                        <p><strong>For Resource-Limited Settings:</strong> 
-                            Use LIFT_OPT threshold to maximize the benefit of targeted interventions.
-                            This optimizes the allocation of limited clinical resources.
-                        </p>
                         
                         <p><strong>For Balanced Clinical Use:</strong> 
                             Use YOUDEN_OPT threshold for general clinical decision-making.
@@ -2300,11 +2677,72 @@
 
             <!-- Clinical Utility Comparison Tab -->
             <div id="clinical" class="tab-content">
+                <!-- Decision Curve Analysis Introduction -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">📈 Understanding Decision Curve Analysis</h2>
+                        <p class="card-subtitle">How to evaluate the clinical utility of prediction models</p>
+                    </div>
+                    
+                    <div class="explanation-content">
+                        <div class="explanation-grid">
+                            <div class="explanation-card">
+                                <h4>🎯 What is Decision Curve Analysis (DCA)?</h4>
+                                <p>DCA shows the <strong>net benefit of using the model</strong> compared to treating all patients or treating no patients at different probability thresholds.</p>
+                                <ul>
+                                    <li><strong>Net Benefit</strong>: Weighs true positives against false positives using clinical costs</li>
+                                    <li><strong>Treat All</strong>: Baseline of treating every patient regardless of risk</li>
+                                    <li><strong>Treat None</strong>: Baseline of treating no patients (net benefit = 0)</li>
+                                    <li><strong>Model Benefit</strong>: Additional benefit from using the prediction model</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>📊 How to Interpret DCA Curves</h4>
+                                <p>Decision curves show which strategy provides the most clinical benefit at different risk thresholds.</p>
+                                <ul>
+                                    <li><strong>Higher curves are better</strong>: More net benefit for patients</li>
+                                    <li><strong>Model above "Treat All"</strong>: Model is clinically useful</li>
+                                    <li><strong>Model above "Treat None"</strong>: Model beats doing nothing</li>
+                                    <li><strong>Threshold range matters</strong>: Focus on clinically relevant probability ranges</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>🏥 Clinical Decision Making</h4>
+                                <p>DCA helps determine when and how to use prediction models in clinical practice.</p>
+                                <ul>
+                                    <li><strong>Risk threshold</strong>: Minimum probability where treatment benefits outweigh harms</li>
+                                    <li><strong>Model utility range</strong>: Threshold range where the model is clinically useful</li>
+                                    <li><strong>Comparative benefit</strong>: Which model provides more net benefit</li>
+                                    <li><strong>Clinical impact</strong>: Real-world patient benefit from using the model</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="clinical-context">
+                            <h4>⚖️ Clinical Interpretation of Net Benefit</h4>
+                            <p>Net benefit quantifies the clinical value of using a prediction model:</p>
+                            <div class="context-points">
+                                <div class="context-point">
+                                    <strong>Positive Net Benefit:</strong> The model provides clinical value - more benefit than harm from using it to guide treatment decisions.
+                                </div>
+                                <div class="context-point">
+                                    <strong>Model vs. Treat All:</strong> When model curve is above "treat all" line, using the model is better than treating everyone.
+                                </div>
+                                <div class="context-point">
+                                    <strong>Threshold Selection:</strong> Choose thresholds where your model shows maximum net benefit for your clinical context.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
                 <!-- Combined Decision Curve Analysis -->
                 <div class="viz-container comparison">
                     <div class="viz-header">
-                        <h3 class="viz-title">📈 Combined Decision Curve Analysis</h3>
-                        <p class="viz-subtitle">Net benefit comparison across probability thresholds with statistical testing</p>
+                        <h3 class="viz-title">📈 Comparative Decision Curve Analysis</h3>
+                        <p class="viz-subtitle">Net benefit comparison showing which model provides better clinical utility</p>
                     </div>
                     <div class="viz-content decision-curve">
                         {% if fig_decision_curve_comparison %}
@@ -2318,47 +2756,6 @@
                     </div>
                 </div>
 
-                <!-- Individual Decision Curves -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">📊 Individual Decision Curve Analysis</h3>
-                        <p class="card-subtitle">Net benefit analysis for each model across different probability thresholds</p>
-                    </div>
-                    
-                    <div class="side-by-side">
-                        <div class="viz-container model1">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Decision Curve</h4>
-                                <p class="viz-subtitle">Net benefit with treatment thresholds</p>
-                            </div>
-                            <div class="viz-content decision-curve">
-                                {% if model1_plots.fig_dca %}
-                                {{ model1_plots.fig_dca | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model1_name }} decision curve not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="viz-container model2">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Decision Curve</h4>
-                                <p class="viz-subtitle">Net benefit with treatment thresholds</p>
-                            </div>
-                            <div class="viz-content decision-curve">
-                                {% if model2_plots.fig_dca %}
-                                {{ model2_plots.fig_dca | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model2_name }} decision curve not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- Clinical Impact Comparison Tables -->
                 <div class="card">
@@ -2369,13 +2766,19 @@
                     
                     <div style="padding: 1rem;">
                         <div class="clinical-metrics-table">
-                            <table class="comparison-table">
+                            <table class="comparison-table" style="width: 100%; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 25%;"> <!-- Clinical Metric column -->
+                                    <col style="width: 30%;"> <!-- Model 1 column (wider for data) -->
+                                    <col style="width: 30%;"> <!-- Model 2 column (wider for data) -->
+                                    <col style="width: 15%;"> <!-- Advantage column (narrower) -->
+                                </colgroup>
                                 <thead>
                                     <tr>
-                                        <th>Clinical Metric</th>
-                                        <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
-                                        <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
-                                        <th class="diff-col">Advantage</th>
+                                        <th style="text-align: left;">Clinical Metric</th>
+                                        <th class="model1-col" style="text-align: center;">{{ comparison_metadata.model1_name }}</th>
+                                        <th class="model2-col" style="text-align: center;">{{ comparison_metadata.model2_name }}</th>
+                                        <th class="diff-col" style="text-align: center;">Advantage</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -2512,12 +2915,10 @@
                                         <td class="model1-col">
                                             <div><strong>Best Balance:</strong> YOUDEN_OPT</div>
                                             <div><strong>High Sensitivity:</strong> SENS95</div>
-                                            <div><strong>Resource Efficiency:</strong> LIFT_OPT</div>
                                         </td>
                                         <td class="model2-col">
                                             <div><strong>Best Balance:</strong> YOUDEN_OPT</div>
                                             <div><strong>High Sensitivity:</strong> SENS95</div>
-                                            <div><strong>Resource Efficiency:</strong> LIFT_OPT</div>
                                         </td>
                                         <td class="diff-col">
                                             {% if comparison_summary.recommended_model %}
@@ -2558,47 +2959,6 @@
                     </div>
                 </div>
 
-                <!-- Clinical Heatmaps -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">🔥 Clinical Impact Heatmaps</h3>
-                        <p class="card-subtitle">Visual comparison of clinical outcomes across different scenarios</p>
-                    </div>
-                    
-                    <div class="side-by-side">
-                        <div class="viz-container model1">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model1_name }} Clinical Heatmap</h4>
-                                <p class="viz-subtitle">Clinical outcomes visualization</p>
-                            </div>
-                            <div class="viz-content clinical-impact">
-                                {% if model1_plots.fig_clinical_heatmap %}
-                                {{ model1_plots.fig_clinical_heatmap | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model1_name }} clinical heatmap not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="viz-container model2">
-                            <div class="viz-header">
-                                <h4 class="viz-title">{{ comparison_metadata.model2_name }} Clinical Heatmap</h4>
-                                <p class="viz-subtitle">Clinical outcomes visualization</p>
-                            </div>
-                            <div class="viz-content clinical-impact">
-                                {% if model2_plots.fig_clinical_heatmap %}
-                                {{ model2_plots.fig_clinical_heatmap | safe }}
-                                {% else %}
-                                <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                                    <p>{{ comparison_metadata.model2_name }} clinical heatmap not available</p>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- Clinical Decision Recommendations -->
                 <div class="card">
@@ -2671,11 +3031,11 @@
                             <p><strong>Net Benefit Analysis:</strong> 
                                 {% if statistical_tests.net_benefit_comparison.is_significant %}
                                 Statistical analysis shows significant differences in net benefit 
-                                (p={{ '< 0.0001' if statistical_tests.net_benefit_comparison.p_value is not none and statistical_tests.net_benefit_comparison.p_value < 0.0001 else (statistical_tests.net_benefit_comparison.p_value | round(4) if statistical_tests.net_benefit_comparison.p_value is not none else 'N/A') }}).
+                                (p={% if statistical_tests.net_benefit_comparison.p_value is not none %}{% if statistical_tests.net_benefit_comparison.p_value < 0.001 %}p &lt; 0.001{% else %}p = {{ statistical_tests.net_benefit_comparison.p_value | round(3) }}{% endif %}{% else %}p = N/A{% endif %}).
                                 {{ statistical_tests.net_benefit_comparison.interpretation }}
                                 {% else %}
                                 No statistically significant difference in net benefit between models 
-                                (p={{ '< 0.0001' if statistical_tests.net_benefit_comparison.p_value is not none and statistical_tests.net_benefit_comparison.p_value < 0.0001 else (statistical_tests.net_benefit_comparison.p_value | round(4) if statistical_tests.net_benefit_comparison.p_value is not none else 'N/A') }}).
+                                (p={% if statistical_tests.net_benefit_comparison.p_value is not none %}{% if statistical_tests.net_benefit_comparison.p_value < 0.001 %}p &lt; 0.001{% else %}p = {{ statistical_tests.net_benefit_comparison.p_value | round(3) }}{% endif %}{% else %}p = N/A{% endif %}).
                                 {% endif %}
                             </p>
                             {% endif %}
@@ -2776,39 +3136,61 @@
 
             <!-- Statistical Analysis Tab -->
             <div id="statistical" class="tab-content">
-                <!-- Statistical Tests Results Display -->
-                <div class="viz-container comparison">
-                    <div class="viz-header">
-                        <h3 class="viz-title">📊 Statistical Significance Tests</h3>
-                        <p class="viz-subtitle">Forest plot showing effect sizes and significance levels for all tests</p>
+                <!-- Statistical Analysis Introduction -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">📊 Understanding Statistical Analysis</h2>
+                        <p class="card-subtitle">How we determine if observed differences between models are statistically significant</p>
                     </div>
-                    <div class="viz-content statistical-display">
-                        {% if fig_statistical_display %}
-                        {{ fig_statistical_display | safe }}
-                        {% else %}
-                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                            <p>Statistical tests display not available</p>
-                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                    
+                    <div class="explanation-content">
+                        <div class="explanation-grid">
+                            <div class="explanation-card">
+                                <h4>🔬 DeLong Test</h4>
+                                <p><strong>Purpose:</strong> Compares ROC-AUC values between models to determine if discrimination differences are significant.</p>
+                                <ul>
+                                    <li><strong>What it tests</strong>: Whether the difference in ROC-AUC is statistically meaningful</li>
+                                    <li><strong>When significant</strong>: One model has significantly better discrimination ability</li>
+                                    <li><strong>Clinical impact</strong>: Helps decide if model performance differences matter</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>⚖️ McNemar Test</h4>
+                                <p><strong>Purpose:</strong> Tests if models make different types of errors by analyzing discordant predictions.</p>
+                                <ul>
+                                    <li><strong>What it tests</strong>: Whether models disagree in systematic ways</li>
+                                    <li><strong>When significant</strong>: Models make different error patterns</li>
+                                    <li><strong>Clinical impact</strong>: May indicate complementary model strengths</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="explanation-card">
+                                <h4>📈 Bootstrap Confidence Intervals</h4>
+                                <p><strong>Purpose:</strong> Provides confidence intervals for metric differences using bootstrap resampling.</p>
+                                <ul>
+                                    <li><strong>What it tests</strong>: Uncertainty around performance differences</li>
+                                    <li><strong>When significant</strong>: Confidence interval excludes zero</li>
+                                    <li><strong>Clinical impact</strong>: Quantifies confidence in observed differences</li>
+                                </ul>
+                            </div>
                         </div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Performance Difference Heatmap -->
-                <div class="viz-container comparison">
-                    <div class="viz-header">
-                        <h3 class="viz-title">🔥 Performance Difference Matrix</h3>
-                        <p class="viz-subtitle">Comprehensive comparison of all performance metrics with significance indicators</p>
-                    </div>
-                    <div class="viz-content performance-heatmap">
-                        {% if fig_performance_heatmap %}
-                        {{ fig_performance_heatmap | safe }}
-                        {% else %}
-                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                            <p>Performance difference heatmap not available</p>
-                            <p style="font-size: 0.85rem;">This plot will be generated when comparison analysis is run</p>
+                        
+                        <div class="clinical-context">
+                            <h4>🧪 Statistical Significance vs. Clinical Significance</h4>
+                            <p>Understanding the relationship between statistical and clinical significance:</p>
+                            <div class="context-points">
+                                <div class="context-point">
+                                    <strong>Statistical Significance:</strong> Indicates the observed difference is unlikely due to chance (typically p &lt; 0.05).
+                                </div>
+                                <div class="context-point">
+                                    <strong>Clinical Significance:</strong> Indicates the difference is large enough to matter in patient care (effect size dependent).
+                                </div>
+                                <div class="context-point">
+                                    <strong>Both Matter:</strong> Ideal findings are both statistically significant and clinically meaningful for patient outcomes.
+                                </div>
+                            </div>
                         </div>
-                        {% endif %}
                     </div>
                 </div>
 
@@ -2844,14 +3226,17 @@
                                         {% if test_result.p_value is not none %}
                                         <li style="padding: 0.25rem 0;">
                                             <strong>P-value:</strong> 
-                                            <span class="p-value">{{ test_result.p_value | round(6) }}</span>
                                             {% if test_result.p_value < 0.001 %}
+                                            <span class="p-value">p &lt; 0.001</span>
                                             <span style="color: var(--significance-purple);">***</span>
                                             {% elif test_result.p_value < 0.01 %}
+                                            <span class="p-value">p &lt; 0.01</span>
                                             <span style="color: var(--significance-purple);">**</span>
                                             {% elif test_result.p_value < 0.05 %}
+                                            <span class="p-value">p &lt; 0.05</span>
                                             <span style="color: var(--significance-purple);">*</span>
                                             {% else %}
+                                            <span class="p-value">p = {{ test_result.p_value | round(3) }}</span>
                                             <span style="color: var(--text-muted);">ns</span>
                                             {% endif %}
                                         </li>
@@ -2924,7 +3309,16 @@
                                     <strong>Effect Size:</strong> {{ bootstrap_auc.effect_size | round(4) if bootstrap_auc.effect_size else 'N/A' }}
                                 </li>
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>P-value:</strong> {{ '< 0.0001' if bootstrap_auc.p_value is not none and bootstrap_auc.p_value < 0.0001 else (bootstrap_auc.p_value | round(4) if bootstrap_auc.p_value is not none else 'N/A') }}
+                                    <strong>P-value:</strong> 
+                                    {% if bootstrap_auc.p_value is not none %}
+                                        {% if bootstrap_auc.p_value < 0.001 %}
+                                        p &lt; 0.001
+                                        {% else %}
+                                        p = {{ bootstrap_auc.p_value | round(3) }}
+                                        {% endif %}
+                                    {% else %}
+                                        N/A
+                                    {% endif %}
                                 </li>
                                 {% if bootstrap_auc.confidence_interval %}
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
@@ -2951,7 +3345,16 @@
                                     <strong>Effect Size:</strong> {{ bootstrap_brier.effect_size | round(4) if bootstrap_brier.effect_size else 'N/A' }}
                                 </li>
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
-                                    <strong>P-value:</strong> {{ '< 0.0001' if bootstrap_brier.p_value is not none and bootstrap_brier.p_value < 0.0001 else (bootstrap_brier.p_value | round(4) if bootstrap_brier.p_value is not none else 'N/A') }}
+                                    <strong>P-value:</strong>
+                                    {% if bootstrap_brier.p_value is not none %}
+                                        {% if bootstrap_brier.p_value < 0.001 %}
+                                        p &lt; 0.001
+                                        {% else %}
+                                        p = {{ bootstrap_brier.p_value | round(3) }}
+                                        {% endif %}
+                                    {% else %}
+                                        N/A
+                                    {% endif %}
                                 </li>
                                 {% if bootstrap_brier.confidence_interval %}
                                 <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--border-light);">
@@ -3023,188 +3426,7 @@
 
             <!-- Technical Comparison Tab -->
             <div id="technical" class="tab-content">
-                <!-- Model Metadata Comparison -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">🔧 Model Specifications Comparison</h3>
-                        <p class="card-subtitle">Technical details and implementation characteristics</p>
-                    </div>
-                    
-                    <table class="comparison-table">
-                        <thead>
-                            <tr>
-                                <th>Technical Specification</th>
-                                <th class="model1-col">{{ comparison_metadata.model1_name }}</th>
-                                <th class="model2-col">{{ comparison_metadata.model2_name }}</th>
-                                <th>Notes</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong>Model Type</strong></td>
-                                <td class="model1-col">{{ model1_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
-                                <td class="model2-col">{{ model2_results.metadata.model_type.value.replace('_', ' ').title() }}</td>
-                                <td>Algorithm architecture and approach</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Model Version</strong></td>
-                                <td class="model1-col">{{ model1_results.metadata.version or 'Not specified' }}</td>
-                                <td class="model2-col">{{ model2_results.metadata.version or 'Not specified' }}</td>
-                                <td>Software version and iteration</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Number of Features</strong></td>
-                                <td class="model1-col">{{ model1_results.metadata.n_features or 'Not specified' }}</td>
-                                <td class="model2-col">{{ model2_results.metadata.n_features or 'Not specified' }}</td>
-                                <td>Input variables and dimensionality</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Training Dataset Size</strong></td>
-                                <td class="model1-col">{{ model1_results.metadata.training_samples or 'Not specified' }}</td>
-                                <td class="model2-col">{{ model2_results.metadata.training_samples or 'Not specified' }}</td>
-                                <td>Number of samples used for training</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Validation Dataset Size</strong></td>
-                                <td class="model1-col">{{ model1_results.validation.n_samples | number_format }}</td>
-                                <td class="model2-col">{{ model2_results.validation.n_samples | number_format }}</td>
-                                <td>Current evaluation dataset</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Missing Values</strong></td>
-                                <td class="model1-col">{{ model1_results.validation.warnings | length }}</td>
-                                <td class="model2-col">{{ model2_results.validation.warnings | length }}</td>
-                                <td>Number of missing predictions</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
 
-                <!-- Data Quality Comparison -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">📊 Data Quality Assessment</h3>
-                        <p class="card-subtitle">Validation dataset characteristics and quality metrics</p>
-                    </div>
-                    
-                    <div class="side-by-side">
-                        <div class="model-card model1">
-                            <div class="model-header">
-                                <div class="model-icon model1">1</div>
-                                <div class="model-info">
-                                    <h3>{{ comparison_metadata.model1_name }} Data</h3>
-                                    <div class="model-type">Validation Dataset Quality</div>
-                                </div>
-                            </div>
-                            <div style="display: grid; gap: 0.75rem;">
-                                <div class="kpi">
-                                    <span><strong>Sample Size:</strong></span>
-                                    <span class="kpi-value model1">{{ model1_results.validation.n_samples | number_format }}</span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Event Rate:</strong></span>
-                                    <span class="kpi-value model1">
-                                        {% if model1_results.validation.prevalence is not none %}
-                                            {{ (model1_results.validation.prevalence * 100) | round(1) }}%
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Positive Cases:</strong></span>
-                                    <span class="kpi-value model1">
-                                        {% if model1_results.validation.prevalence is not none and model1_results.validation.n_samples is not none %}
-                                            {{ (model1_results.validation.n_samples * model1_results.validation.prevalence) | round(0) | int }}
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Negative Cases:</strong></span>
-                                    <span class="kpi-value model1">
-                                        {% if model1_results.validation.prevalence is not none and model1_results.validation.n_samples is not none %}
-                                            {{ (model1_results.validation.n_samples * (1 - model1_results.validation.prevalence)) | round(0) | int }}
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Data Quality:</strong></span>
-                                    <span class="kpi-value model1">
-                                        {% if model1_results.validation.is_valid and (model1_results.validation.warnings | length) == 0 %}
-                                        Excellent
-                                        {% elif (model1_results.validation.warnings | length) < 3 %}
-                                        Good
-                                        {% else %}
-                                        Needs Review
-                                        {% endif %}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="model-card model2">
-                            <div class="model-header">
-                                <div class="model-icon model2">2</div>
-                                <div class="model-info">
-                                    <h3>{{ comparison_metadata.model2_name }} Data</h3>
-                                    <div class="model-type">Validation Dataset Quality</div>
-                                </div>
-                            </div>
-                            <div style="display: grid; gap: 0.75rem;">
-                                <div class="kpi">
-                                    <span><strong>Sample Size:</strong></span>
-                                    <span class="kpi-value model2">{{ model2_results.validation.n_samples | number_format }}</span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Event Rate:</strong></span>
-                                    <span class="kpi-value model2">
-                                        {% if model2_results.validation.prevalence is not none %}
-                                            {{ (model2_results.validation.prevalence * 100) | round(1) }}%
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Positive Cases:</strong></span>
-                                    <span class="kpi-value model2">
-                                        {% if model2_results.validation.prevalence is not none and model2_results.validation.n_samples is not none %}
-                                            {{ (model2_results.validation.n_samples * model2_results.validation.prevalence) | round(0) | int }}
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Negative Cases:</strong></span>
-                                    <span class="kpi-value model2">
-                                        {% if model2_results.validation.prevalence is not none and model2_results.validation.n_samples is not none %}
-                                            {{ (model2_results.validation.n_samples * (1 - model2_results.validation.prevalence)) | round(0) | int }}
-                                        {% else %}
-                                            <span class="text-muted">Not available</span>
-                                        {% endif %}
-                                    </span>
-                                </div>
-                                <div class="kpi">
-                                    <span><strong>Data Quality:</strong></span>
-                                    <span class="kpi-value model2">
-                                        {% if model2_results.validation.is_valid and (model2_results.validation.warnings | length) == 0 %}
-                                        Excellent
-                                        {% elif (model2_results.validation.warnings | length) < 3 %}
-                                        Good
-                                        {% else %}
-                                        Needs Review
-                                        {% endif %}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- Complete Results JSON -->
                 <div class="card">

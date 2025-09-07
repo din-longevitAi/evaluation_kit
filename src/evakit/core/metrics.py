@@ -366,7 +366,7 @@ class ClinicalMetricsCalculator:
         Calculate clinical metrics at key thresholds.
         
         Returns dict keyed by threshold label with clinical metrics.
-        Accepts special labels (e.g., 'YOUDEN_OPT','SENS95','F1_OPT','LIFT_OPT')
+        Accepts special labels (e.g., 'YOUDEN_OPT','SENS95','F1_OPT','PPV95')
         and numeric thresholds (e.g., 0.2, 0.4, 0.6, 0.8).
         """
         # Normalize key thresholds for flexible matching

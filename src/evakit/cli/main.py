@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Simplified CLI for model evaluation and comparison that bypasses Typer enum compatibility issues.
+EvaKit CLI for model evaluation and comparison.
 Supports single model evaluation, dual-file comparison, and multi-model comparison from single file.
 """
 
@@ -43,6 +43,11 @@ def create_comprehensive_calibration_config(bootstrap_enabled: bool = True, n_sa
         brier_score=True,           # Brier score with baseline comparison
         reliability_plot=True,      # Observed vs predicted calibration plot
         calibration_slope=True,     # Logistic recalibration (intercept and slope)
+        
+        # Calibration error metrics
+        ece=True,                   # Expected Calibration Error
+        mce=True,                   # Maximum Calibration Error
+        ici=True,                   # Integrated Calibration Index
         
         # Statistical tests
         hosmer_lemeshow=True,       # Hosmer-Lemeshow goodness of fit

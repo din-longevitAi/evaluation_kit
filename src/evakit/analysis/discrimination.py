@@ -324,7 +324,6 @@ class DiscriminationAnalyzer:
         
         Returns:
             Dictionary with optimal thresholds for:
-            - lift_optimal: Maximum lift threshold
             - f1_optimal: Maximum F1 score threshold  
             - youden_optimal: Maximum Youden's J threshold
             - ppv_95: Threshold achieving PPV = 0.95
@@ -333,7 +332,6 @@ class DiscriminationAnalyzer:
         if prediction_type == PredictionType.BINARY:
             logger.warning("Optimal threshold search limited for binary predictions")
             return {
-                'lift_optimal': 0.5,
                 'f1_optimal': 0.5,
                 'youden_optimal': 0.5,
                 'ppv_95': None,
@@ -347,7 +345,6 @@ class DiscriminationAnalyzer:
         best_youden = -1
         best_sens_95_youden = -1
         
-        lift_optimal = None
         f1_optimal = None
         youden_optimal = None
         ppv_95 = None
@@ -378,7 +375,6 @@ class DiscriminationAnalyzer:
             # Check for optimal thresholds
             if lift > best_lift:
                 best_lift = lift
-                lift_optimal = threshold
                 
             if f1 > best_f1:
                 best_f1 = f1
@@ -422,7 +418,6 @@ class DiscriminationAnalyzer:
             logger.warning("PPV = 0.95 threshold not achievable")
         
         return {
-            'lift_optimal': lift_optimal,
             'f1_optimal': f1_optimal, 
             'youden_optimal': youden_optimal,
             'ppv_95': ppv_95,
@@ -442,11 +437,10 @@ class DiscriminationAnalyzer:
         
         # Map threshold names to labels for output
         threshold_labels = {
-            'lift_optimal': 'LIFT_OPT',
             'f1_optimal': 'F1_OPT', 
             'youden_optimal': 'YOUDEN_OPT',
             'ppv_95': 'PPV95',
-            'sens_95': 'SENS95'  # This is THRESH_SENS95 from requirements
+            'sens_95': 'SENS95'
         }
         
         for name, threshold in optimal_thresholds.items():

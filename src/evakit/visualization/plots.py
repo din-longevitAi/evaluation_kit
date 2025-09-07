@@ -761,26 +761,76 @@ def plot_confusion_matrix_slider(
     
     # Create frames for animation
     frames = []
+    
+    # Find max values for color intensity scaling
+    max_tp = cdf[tp_col].max()
+    max_tn = cdf[tn_col].max()
+    max_fp = cdf[fp_col].max()
+    max_fn = cdf[fn_col].max()
+    max_correct = max(max_tp, max_tn)  # For green intensity
+    max_incorrect = max(max_fp, max_fn)  # For red intensity
+    
     for idx, row in cdf.iterrows():
+        # Create custom color matrix based on confusion matrix position
+        # TN (top-left) and TP (bottom-right) = Green shades (good predictions)
+        # FP (top-right) and FN (bottom-left) = Red shades (bad predictions)
+        
+        # Normalize values for color intensity (0-1 scale)
+        tn_intensity = row[tn_col] / max_correct if max_correct > 0 else 0.5
+        fp_intensity = row[fp_col] / max_incorrect if max_incorrect > 0 else 0.5
+        fn_intensity = row[fn_col] / max_incorrect if max_incorrect > 0 else 0.5
+        tp_intensity = row[tp_col] / max_correct if max_correct > 0 else 0.5
+        
+        # Create color matrix using RGBA values based on intensity
+        # Green for TP/TN, Red for FP/FN with varying intensity
+        green_tn = f"rgba(39, 174, 96, {0.3 + 0.7 * tn_intensity})"  # Light to dark green
+        red_fp = f"rgba(231, 76, 60, {0.3 + 0.7 * fp_intensity})"   # Light to dark red
+        red_fn = f"rgba(231, 76, 60, {0.3 + 0.7 * fn_intensity})"   # Light to dark red
+        green_tp = f"rgba(39, 174, 96, {0.3 + 0.7 * tp_intensity})" # Light to dark green
+        
+        # Values for the heatmap
         cm = [[row[tn_col], row[fp_col]], [row[fn_col], row[tp_col]]]
+        
+        # Create custom colorscale for this frame
+        colors = [[green_tn, red_fp], [red_fn, green_tp]]
         
         text = [[f"TN: {int(row[tn_col])}<br>({row[tn_col]/n*100:.1f}%)",
                  f"FP: {int(row[fp_col])}<br>({row[fp_col]/n*100:.1f}%)"],
                 [f"FN: {int(row[fn_col])}<br>({row[fn_col]/n*100:.1f}%)",
                  f"TP: {int(row[tp_col])}<br>({row[tp_col]/n*100:.1f}%)"]]
         
+        # Create annotations with background colors to simulate colored cells
+        annotations = []
+        cell_positions = [(0, 0), (0, 1), (1, 0), (1, 1)]  # (y, x) positions
+        cell_colors = [green_tn, red_fp, red_fn, green_tp]
+        cell_values = [row[tn_col], row[fp_col], row[fn_col], row[tp_col]]
+        cell_labels = ['TN', 'FP', 'FN', 'TP']
+        
+        for (y, x), color, value, label in zip(cell_positions, cell_colors, cell_values, cell_labels):
+            annotations.append(dict(
+                x=x, y=y,
+                text=f"<b>{label}: {int(value)}</b><br>({value/n*100:.1f}%)",
+                showarrow=False,
+                font=dict(size=14, color='white' if value > 0.5 * max(cell_values) else 'black'),
+                bgcolor=color,
+                bordercolor='white',
+                borderwidth=2,
+                width=150,
+                height=80
+            ))
+        
         frame = go.Frame(
             data=[go.Heatmap(
                 z=cm,
                 text=text,
-                texttemplate="%{text}",
-                textfont={"size": 16},
-                colorscale=[[0, '#ffffff'], [1, COLORS['primary']]],
-            showscale=False,
+                texttemplate="",  # Don't show default text, we use annotations
+                showscale=False,
+                colorscale=[[0, '#f8f9fa'], [1, '#f8f9fa']],  # Light neutral background
                 xgap=3,
                 ygap=3,
                 hovertemplate='%{text}<extra></extra>'
             )],
+            layout=dict(annotations=annotations),
             name=f"{row['threshold']:.2f}"
         )
         frames.append(frame)
@@ -789,6 +839,17 @@ def plot_confusion_matrix_slider(
     default_idx = (cdf['threshold'] - default_threshold).abs().idxmin()
     default_row = cdf.loc[default_idx]
     
+    # Create initial color scheme for default threshold
+    tn_intensity_init = default_row[tn_col] / max_correct if max_correct > 0 else 0.5
+    fp_intensity_init = default_row[fp_col] / max_incorrect if max_incorrect > 0 else 0.5
+    fn_intensity_init = default_row[fn_col] / max_incorrect if max_incorrect > 0 else 0.5
+    tp_intensity_init = default_row[tp_col] / max_correct if max_correct > 0 else 0.5
+    
+    green_tn_init = f"rgba(39, 174, 96, {0.3 + 0.7 * tn_intensity_init})"
+    red_fp_init = f"rgba(231, 76, 60, {0.3 + 0.7 * fp_intensity_init})"
+    red_fn_init = f"rgba(231, 76, 60, {0.3 + 0.7 * fn_intensity_init})"
+    green_tp_init = f"rgba(39, 174, 96, {0.3 + 0.7 * tp_intensity_init})"
+    
     cm_init = [[default_row[tn_col], default_row[fp_col]], 
                [default_row[fn_col], default_row[tp_col]]]
     text_init = [[f"TN: {int(default_row[tn_col])}<br>({default_row[tn_col]/n*100:.1f}%)",
@@ -796,43 +857,116 @@ def plot_confusion_matrix_slider(
                  [f"FN: {int(default_row[fn_col])}<br>({default_row[fn_col]/n*100:.1f}%)",
                   f"TP: {int(default_row[tp_col])}<br>({default_row[tp_col]/n*100:.1f}%)"]]
     
+    # Create initial annotations with colors
+    init_annotations = []
+    init_cell_positions = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    init_cell_colors = [green_tn_init, red_fp_init, red_fn_init, green_tp_init]
+    init_cell_values = [default_row[tn_col], default_row[fp_col], default_row[fn_col], default_row[tp_col]]
+    init_cell_labels = ['TN', 'FP', 'FN', 'TP']
+    
+    for (y, x), color, value, label in zip(init_cell_positions, init_cell_colors, init_cell_values, init_cell_labels):
+        init_annotations.append(dict(
+            x=x, y=y,
+            text=f"<b>{label}: {int(value)}</b><br>({value/n*100:.1f}%)",
+            showarrow=False,
+            font=dict(size=14, color='white' if value > 0.5 * max(init_cell_values) else 'black'),
+            bgcolor=color,
+            bordercolor='white',
+            borderwidth=2,
+            width=150,
+            height=80
+        ))
+    
     fig = go.Figure(data=[
         go.Heatmap(
             z=cm_init,
             text=text_init,
-            texttemplate="%{text}",
-            textfont={"size": 16},
-            colorscale=[[0, '#ffffff'], [1, COLORS['primary']]],
+            texttemplate="",  # Don't show default text, we use annotations
             showscale=False,
+            colorscale=[[0, '#f8f9fa'], [1, '#f8f9fa']],  # Light neutral background
             xgap=3,
             ygap=3,
             hovertemplate='%{text}<extra></extra>'
         )
     ])
     
-    # Add quick jump buttons
+    # Add enhanced quick jump buttons
     buttons = []
     if quick_thresholds:
-        for label, val in quick_thresholds.items():
-            if val is not None:
+        # Define order for buttons (important thresholds first)
+        button_order = ['SENS95', 'YOUDEN_OPT', 'F1_OPT', 'PPV95']
+        
+        for threshold_key in button_order:
+            if threshold_key in quick_thresholds and quick_thresholds[threshold_key] is not None:
+                val = quick_thresholds[threshold_key]
+                clean_label = threshold_key.replace('_OPT', '').replace('_', ' ')
+                button_label = f"{clean_label}: {val:.3f}"
+                
                 buttons.append(dict(
-                    label=label,
+                    label=button_label,
+                    method="animate", 
+                    args=[[f"{val:.2f}"], {"frame": {"duration": 0}, "mode": "immediate"}]
+                ))
+        
+        # Add remaining thresholds not in the primary order
+        for label, val in quick_thresholds.items():
+            if label not in button_order and val is not None:
+                clean_label = label.replace('_OPT', '').replace('_', ' ')
+                button_label = f"{clean_label}: {val:.3f}"
+                
+                buttons.append(dict(
+                    label=button_label,
                     method="animate",
                     args=[[f"{val:.2f}"], {"frame": {"duration": 0}, "mode": "immediate"}]
                 ))
     
-    # Apply standard layout for confusion matrix
+    # Apply standard layout for confusion matrix with enhanced title
     apply_standard_layout(fig, "Interactive Confusion Matrix", "confusion")
-    fig.update_layout(xaxis=dict(ticktext=['Predicted Negative', 'Predicted Positive'], tickvals=[0, 1], side='top'))
-    fig.update_layout(yaxis=dict(ticktext=['Actual Negative', 'Actual Positive'], tickvals=[0, 1], autorange='reversed'))
+    fig.update_layout(
+        title=dict(
+            text="Interactive Confusion Matrix",
+            x=0.5,
+            font=dict(size=18)
+        )
+    )
+    fig.update_layout(
+        xaxis=dict(
+            ticktext=['Predicted Negative', 'Predicted Positive'], 
+            tickvals=[0, 1], 
+            side='top',
+            showgrid=False
+        ),
+        yaxis=dict(
+            ticktext=['Actual Negative', 'Actual Positive'], 
+            tickvals=[0, 1], 
+            autorange='reversed',
+            showgrid=False
+        ),
+        annotations=init_annotations  # Add initial annotations
+    )
     
-    # Add slider (positioned at bottom)
+    # Create enhanced slider with special threshold labels
+    slider_steps = []
+    for _, row in cdf.iterrows():
+        threshold_val = row['threshold']
+        
+        # Check if this threshold matches any special thresholds
+        label = f"{threshold_val:.2f}"
+        if quick_thresholds:
+            for special_label, special_val in quick_thresholds.items():
+                if special_val is not None and abs(float(threshold_val) - special_val) < 0.001:
+                    clean_label = special_label.replace('_OPT', '').replace('_', ' ')
+                    label = f"{clean_label} ({threshold_val:.3f})"
+                    break
+        
+        slider_steps.append(dict(
+            label=label,
+            method="animate",
+            args=[[f"{threshold_val:.2f}"], {"frame": {"duration": 0}, "mode": "immediate"}]
+        ))
+    
     sliders = [dict(
-        steps=[dict(label=f"{row['threshold']:.2f}",
-                   method="animate",
-                   args=[[f"{row['threshold']:.2f}"], 
-                         {"frame": {"duration": 0}, "mode": "immediate"}])
-               for _, row in cdf.iterrows()],
+        steps=slider_steps,
         active=default_idx,
         y=0,  # Position at bottom
         len=0.9,  # Full width
@@ -936,19 +1070,52 @@ def plot_risk_stratification_performance(
     y_pred: np.ndarray,
     output_dir: Path,
     save_png: bool = True,
+    n_bins: int = 10,
 ) -> Path:
-    """Visualize calibration performance by risk group."""
-    # Define risk groups (5 groups as requested)
-    risk_bins = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
-    risk_labels = ['Very Low\n(0-20%)', 'Low\n(20-40%)', 'Medium\n(40-60%)', 'High\n(60-80%)', 'Very High\n(80-100%)']
+    """Visualize calibration performance by risk group.
     
-    # Bin predictions
-    risk_groups = pd.cut(y_pred, bins=risk_bins, labels=risk_labels, include_lowest=True)
+    Args:
+        y_true: True binary labels
+        y_pred: Predicted probabilities  
+        output_dir: Directory to save the plot
+        save_png: Whether to save PNG version
+        n_bins: Number of risk stratification bins (default: 10)
+    """
+    # Create dynamic risk groups based on n_bins
+    if n_bins == 5:
+        # Special case for 5 bins - use meaningful labels
+        risk_bins = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
+        risk_labels = ['Very Low\n(0-20%)', 'Low\n(20-40%)', 'Medium\n(40-60%)', 'High\n(60-80%)', 'Very High\n(80-100%)']
+        risk_groups = pd.cut(y_pred, bins=risk_bins, labels=risk_labels, include_lowest=True)
+    else:
+        # Use quantile-based binning for other numbers of bins
+        try:
+            risk_groups = pd.qcut(y_pred, q=n_bins, duplicates='drop', precision=2)
+            risk_labels = [str(interval) for interval in risk_groups.categories]
+        except ValueError:
+            # Fallback to equal-width bins if quantiles fail
+            risk_groups = pd.cut(y_pred, bins=n_bins, include_lowest=True, precision=3)
+            risk_labels = [str(interval) for interval in risk_groups.categories]
     
     # Calculate statistics per group
     results = []
-    for label in risk_labels:
-        mask = risk_groups == label
+    
+    # Get unique groups from the actual data and sort them by their order
+    if n_bins == 5:
+        # For 5 bins, use predefined order
+        unique_groups = risk_groups.dropna().unique()
+        # Sort by the order they appear in risk_labels
+        unique_groups = sorted(unique_groups, key=lambda x: risk_labels.index(str(x)))
+    else:
+        # For dynamic bins, get categories in proper order
+        if hasattr(risk_groups, 'cat') and hasattr(risk_groups.cat, 'categories'):
+            unique_groups = risk_groups.cat.categories
+        else:
+            # Fallback: get unique values and sort them
+            unique_groups = sorted(risk_groups.dropna().unique(), key=lambda x: x.left if hasattr(x, 'left') else float(str(x).split(',')[0].strip('(')))
+    
+    for group in unique_groups:
+        mask = risk_groups == group
         if mask.sum() > 0:
             pred_mean = y_pred[mask].mean()
             obs_mean = y_true[mask].mean()
@@ -957,13 +1124,29 @@ def plot_risk_stratification_performance(
             # Calculate standard error
             se = np.sqrt(obs_mean * (1 - obs_mean) / n) if n > 0 else 0
             
+            # Create readable label for the group
+            if n_bins == 5:
+                group_label = str(group)  # Use the predefined labels
+            else:
+                # For dynamic bins, create percentage labels from intervals
+                if hasattr(group, 'left') and hasattr(group, 'right'):
+                    left_pct = group.left * 100
+                    right_pct = group.right * 100
+                    group_label = f"({left_pct:.0f}%, {right_pct:.0f}%]"
+                else:
+                    group_label = str(group)
+            
             results.append({
-                'group': label,
+                'group': group_label,
                 'predicted': pred_mean,
                 'observed': obs_mean,
                 'se': se,
-                'n': n
+                'n': n,
+                'sort_order': pred_mean  # Add sort key for ordering
             })
+    
+    # Sort results by predicted mean to ensure ascending risk order
+    results.sort(key=lambda x: x['sort_order'])
     
     df = pd.DataFrame(results)
     
@@ -1023,7 +1206,14 @@ def plot_clinical_decision_impact(
     output_dir: Path,
     save_png: bool = True,
 ) -> Path:
-    """Plot clinical outcomes per 1000 patients at different thresholds."""
+    """Plot clinical decision impact using enhanced grouped bar chart visualization.
+    
+    Creates a comprehensive view of patient outcomes per 1000 patients showing:
+    - True Positives (correctly identified cases) 
+    - True Negatives (correctly identified non-cases)
+    - False Positives (unnecessary interventions)
+    - False Negatives (missed cases)
+    """
     # Add debugging
     logger.info(f"plot_clinical_decision_impact called with confusion_df shape: {confusion_df.shape}")
     logger.info(f"confusion_df columns: {list(confusion_df.columns)}")
@@ -1041,7 +1231,7 @@ def plot_clinical_decision_impact(
         logger.warning(f"Missing required columns: {missing_columns}")
         return None
     
-    # Calculate outcomes per 1000
+    # Calculate outcomes per 1000 patients
     n_per_1000 = 1000
     
     tp_per_1000 = confusion_df['sensitivity'] * prevalence * n_per_1000
@@ -1049,74 +1239,162 @@ def plot_clinical_decision_impact(
     fp_per_1000 = (1 - confusion_df['specificity']) * (1 - prevalence) * n_per_1000
     tn_per_1000 = confusion_df['specificity'] * (1 - prevalence) * n_per_1000
     
-    fig = go.Figure()
+    # Select key thresholds for grouped bar chart (every 10th point + anchors)
+    step = max(1, len(confusion_df) // 10)  # Show ~10 bars
+    selected_indices = list(range(0, len(confusion_df), step))
     
-    # Stacked area chart
-    fig.add_trace(go.Scatter(
-        x=confusion_df['threshold'],
-        y=tp_per_1000,
-        mode='lines',
-        name='True Positives',
-        stackgroup='one',
-        fillcolor=COLORS['success'],
-        line=dict(width=0.5, color=COLORS['success']),
-        hovertemplate='Threshold: %{x:.3f}<br>TP/1000: %{y:.0f}<extra></extra>'
-    ))
-    
-    fig.add_trace(go.Scatter(
-        x=confusion_df['threshold'],
-        y=tn_per_1000,
-        mode='lines',
-        name='True Negatives',
-        stackgroup='one',
-        fillcolor=COLORS['info'],
-        line=dict(width=0.5, color=COLORS['info']),
-        hovertemplate='Threshold: %{x:.3f}<br>TN/1000: %{y:.0f}<extra></extra>'
-    ))
-    
-    fig.add_trace(go.Scatter(
-        x=confusion_df['threshold'],
-        y=fp_per_1000,
-        mode='lines',
-        name='False Positives',
-        stackgroup='one',
-        fillcolor=COLORS['warning'],
-        line=dict(width=0.5, color=COLORS['warning']),
-        hovertemplate='Threshold: %{x:.3f}<br>FP/1000: %{y:.0f}<extra></extra>'
-    ))
-    
-    fig.add_trace(go.Scatter(
-        x=confusion_df['threshold'],
-        y=fn_per_1000,
-        mode='lines',
-        name='False Negatives',
-        stackgroup='one',
-        fillcolor=COLORS['danger'],
-        line=dict(width=0.5, color=COLORS['danger']),
-        hovertemplate='Threshold: %{x:.3f}<br>FN/1000: %{y:.0f}<extra></extra>'
-    ))
-    
-    # Add vertical lines for key thresholds
-    try:
+    # Add anchor threshold indices
+    anchor_indices = set()
+    if anchors:
         for label, val in anchors.items():
             if val is not None and 0 <= val <= 1:
-                fig.add_vline(
-                    x=val,
-                    line_color=COLORS['gray'],
-                    line_width=1,
-                    line_dash="dash",
-                    annotation_text=label,
-                    annotation_position="top right",
-                    annotation=dict(textangle=-45, font=dict(size=10))
-                )
-    except Exception:
-        pass
-
-    # Apply clinical impact layout
-    apply_standard_layout(fig, "Clinical Decision Impact", "clinical_impact")
-    fig.update_layout(xaxis=dict(title="Threshold", range=[0, 1], tickformat=".2f"), yaxis=dict(title="Patients per 1,000"))
+                # Find closest threshold
+                closest_idx = (confusion_df['threshold'] - val).abs().idxmin()
+                anchor_indices.add(closest_idx)
+    
+    # Combine and sort indices
+    all_indices = sorted(set(selected_indices) | anchor_indices)
+    
+    # Extract data for selected thresholds
+    selected_data = confusion_df.iloc[all_indices].copy()
+    selected_tp = tp_per_1000.iloc[all_indices]
+    selected_tn = tn_per_1000.iloc[all_indices]
+    selected_fp = fp_per_1000.iloc[all_indices]
+    selected_fn = fn_per_1000.iloc[all_indices]
+    
+    # Create threshold labels with anchor names
+    threshold_labels = []
+    for idx, row in selected_data.iterrows():
+        threshold_val = row['threshold']
+        label = f"{threshold_val:.2f}"
+        
+        # Check if this is an anchor threshold
+        if anchors:
+            for anchor_label, anchor_val in anchors.items():
+                if anchor_val is not None and abs(threshold_val - anchor_val) < 0.01:
+                    clean_anchor = anchor_label.replace('_OPT', '').replace('_', ' ')
+                    label = f"{clean_anchor}<br>({threshold_val:.2f})"
+                    break
+        
+        threshold_labels.append(label)
+    
+    # Create grouped bar chart
+    fig = go.Figure()
+    
+    # Define enhanced color scheme
+    colors = {
+        'TP': '#27ae60',      # Dark green (good - caught cases)
+        'TN': '#2ecc71',      # Light green (good - correctly ruled out)  
+        'FP': '#e74c3c',      # Dark red (bad - unnecessary interventions)
+        'FN': '#c0392b'       # Darker red (bad - missed cases)
+    }
+    
+    # Add grouped bars
+    x_pos = list(range(len(threshold_labels)))
+    
+    # True Positives (Correctly identified cases)
+    fig.add_trace(go.Bar(
+        x=x_pos,
+        y=selected_tp,
+        name='True Positives (Correctly Identified Cases)',
+        marker_color=colors['TP'],
+        hovertemplate='<b>True Positives</b><br>' +
+                      'Threshold: %{x}<br>' +
+                      'Correctly identified cases: %{y:.0f}/1000 patients<br>' +
+                      f'Out of {prevalence*1000:.0f} total cases per 1000<extra></extra>',
+        text=[f"{val:.0f}" if val > 50 else "" for val in selected_tp],
+        textposition='inside',
+        textfont=dict(color='white', size=9)
+    ))
+    
+    # True Negatives (Correctly ruled out)
+    fig.add_trace(go.Bar(
+        x=x_pos,
+        y=selected_tn,
+        name='True Negatives (Correctly Ruled Out)',
+        marker_color=colors['TN'],
+        hovertemplate='<b>True Negatives</b><br>' +
+                      'Threshold: %{x}<br>' +
+                      'Correctly ruled out: %{y:.0f}/1000 patients<br>' +
+                      f'Out of {(1-prevalence)*1000:.0f} total non-cases per 1000<extra></extra>',
+        text=[f"{val:.0f}" if val > 50 else "" for val in selected_tn],
+        textposition='inside',
+        textfont=dict(color='white', size=9)
+    ))
+    
+    # False Positives (Unnecessary interventions)
+    fig.add_trace(go.Bar(
+        x=x_pos,
+        y=selected_fp,
+        name='False Positives (Unnecessary Interventions)',
+        marker_color=colors['FP'],
+        hovertemplate='<b>False Positives</b><br>' +
+                      'Threshold: %{x}<br>' +
+                      'Unnecessary interventions: %{y:.0f}/1000 patients<br>' +
+                      'Cost: unnecessary testing, patient anxiety, resource waste<extra></extra>',
+        text=[f"{val:.0f}" if val > 50 else "" for val in selected_fp],
+        textposition='inside',
+        textfont=dict(color='white', size=9)
+    ))
+    
+    # False Negatives (Missed cases)
+    fig.add_trace(go.Bar(
+        x=x_pos,
+        y=selected_fn,
+        name='False Negatives (Missed Cases)',
+        marker_color=colors['FN'],
+        hovertemplate='<b>False Negatives</b><br>' +
+                      'Threshold: %{x}<br>' +
+                      'Missed cases: %{y:.0f}/1000 patients<br>' +
+                      'Risk: delayed treatment, worse outcomes<extra></extra>',
+        text=[f"{val:.0f}" if val > 50 else "" for val in selected_fn],
+        textposition='inside',
+        textfont=dict(color='white', size=9)
+    ))
+    
+    # Clean, simple title
+    title_text = f"Clinical Decision Impact Analysis<br><sub>Patient outcomes per 1,000 population (Prevalence: {prevalence*100:.1f}%)</sub>"
+    
+    # Apply enhanced layout with extra bottom margin for legend
+    apply_standard_layout(fig, title_text, "clinical_impact")
+    
+    # Add significant bottom margin to accommodate the legend far below
     fig.update_layout(
-        legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
+        margin=dict(l=80, r=80, t=100, b=180),  # Much larger bottom margin for legend
+        height=650  # Increase height to accommodate the extra margin
+    )
+    
+    fig.update_layout(
+        xaxis=dict(
+            title=dict(
+                text="Decision Threshold",
+                standoff=20  # Add extra space between title and axis
+            ),
+            ticktext=threshold_labels,
+            tickvals=x_pos,
+            tickangle=-45 if len(threshold_labels) > 6 else 0,
+            showgrid=True,
+            gridcolor=COLORS['light_gray']
+        ),
+        yaxis=dict(
+            title="Patients per 1,000 Population",
+            showgrid=True,
+            gridcolor=COLORS['light_gray'],
+            range=[0, max(selected_tp.max(), selected_tn.max(), selected_fp.max(), selected_fn.max()) * 1.1]
+        ),
+        barmode='group',
+        bargap=0.1,
+        bargroupgap=0.05,
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=-0.5,  # Move legend much further down to completely avoid overlap
+            xanchor="center",
+            x=0.5,
+            bgcolor="rgba(255,255,255,0.9)",
+            bordercolor=COLORS['light_gray'],
+            borderwidth=1
+        ),
         hovermode='x unified'
     )
 

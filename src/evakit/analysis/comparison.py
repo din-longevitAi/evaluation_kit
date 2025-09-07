@@ -36,8 +36,7 @@ from ..utils.memory import (
 from ..utils.streaming import should_use_streaming_processing
 from ..visualization.comparison import (
     plot_roc_comparison, plot_pr_comparison, plot_decision_curve_comparison,
-    create_performance_difference_heatmap, create_threshold_performance_matrix,
-    create_statistical_tests_display
+    plot_calibration_comparison, create_performance_difference_heatmap
 )
 from ..reporting.comparison import generate_comparison_report
 from ..core.validators import DataValidator
@@ -580,6 +579,59 @@ class ComparisonPipeline:
             )
         )
         
+        # Add ECE if available
+        if (hasattr(model1_results.calibration, 'ece') and model1_results.calibration.ece is not None and
+            hasattr(model2_results.calibration, 'ece') and model2_results.calibration.ece is not None):
+            differences['ece'] = PerformanceDifference(
+                metric_name='ECE (Expected Calibration Error)',
+                model1_value=model1_results.calibration.ece,
+                model2_value=model2_results.calibration.ece,
+                absolute_difference=model2_results.calibration.ece - model1_results.calibration.ece,
+                clinical_significance=self._interpret_ece_difference(
+                    model2_results.calibration.ece - model1_results.calibration.ece
+                )
+            )
+        
+        # Add MCE if available
+        if (hasattr(model1_results.calibration, 'mce') and model1_results.calibration.mce is not None and
+            hasattr(model2_results.calibration, 'mce') and model2_results.calibration.mce is not None):
+            differences['mce'] = PerformanceDifference(
+                metric_name='MCE (Maximum Calibration Error)',
+                model1_value=model1_results.calibration.mce,
+                model2_value=model2_results.calibration.mce,
+                absolute_difference=model2_results.calibration.mce - model1_results.calibration.mce,
+                clinical_significance=self._interpret_mce_difference(
+                    model2_results.calibration.mce - model1_results.calibration.mce
+                )
+            )
+        
+        # Add ICI if available
+        if (hasattr(model1_results.calibration, 'ici') and model1_results.calibration.ici is not None and
+            hasattr(model2_results.calibration, 'ici') and model2_results.calibration.ici is not None):
+            differences['ici'] = PerformanceDifference(
+                metric_name='ICI (Integrated Calibration Index)',
+                model1_value=model1_results.calibration.ici,
+                model2_value=model2_results.calibration.ici,
+                absolute_difference=model2_results.calibration.ici - model1_results.calibration.ici,
+                clinical_significance=self._interpret_ici_difference(
+                    model2_results.calibration.ici - model1_results.calibration.ici
+                )
+            )
+        
+        # Add Hosmer-Lemeshow test p-value if available
+        if (hasattr(model1_results.calibration, 'hosmer_lemeshow_pvalue') and model1_results.calibration.hosmer_lemeshow_pvalue is not None and
+            hasattr(model2_results.calibration, 'hosmer_lemeshow_pvalue') and model2_results.calibration.hosmer_lemeshow_pvalue is not None):
+            differences['hosmer_lemeshow_pvalue'] = PerformanceDifference(
+                metric_name='Hosmer-Lemeshow p-value',
+                model1_value=model1_results.calibration.hosmer_lemeshow_pvalue,
+                model2_value=model2_results.calibration.hosmer_lemeshow_pvalue,
+                absolute_difference=model2_results.calibration.hosmer_lemeshow_pvalue - model1_results.calibration.hosmer_lemeshow_pvalue,
+                clinical_significance=self._interpret_hosmer_lemeshow_difference(
+                    model1_results.calibration.hosmer_lemeshow_pvalue, 
+                    model2_results.calibration.hosmer_lemeshow_pvalue
+                )
+            )
+        
         return differences
     
     def _run_statistical_tests(
@@ -627,90 +679,46 @@ class ComparisonPipeline:
         comparison_metadata: ComparisonMetadata,
         statistical_tests: Optional[Dict] = None
     ) -> ComparisonSummary:
-        """Generate high-level comparison summary and recommendations.
+        """Generate neutral comparison summary focusing on objective performance differences.
         
         Args:
             model1_results: Results from first model
             model2_results: Results from second model
             performance_differences: Computed performance differences
             comparison_metadata: Comparison metadata
+            statistical_tests: Statistical test results
             
         Returns:
-            Comparison summary with recommendations
+            Comparison summary without winner selection
         """
-        # Determine winner based on multiple criteria
+        # Extract key performance differences
         auc_diff = performance_differences['roc_auc'].absolute_difference
         brier_diff = performance_differences['brier_score'].absolute_difference
         
-        # Score each model (simple scoring system)
-        model1_score = 0
-        model2_score = 0
-        
-        # AUC scoring (higher is better)
-        if abs(auc_diff) > 0.01:  # Meaningful difference threshold
-            if auc_diff > 0:
-                model2_score += 2
-            else:
-                model1_score += 2
-        else:
-            model1_score += 1
-            model2_score += 1
-        
-        # Brier scoring (lower is better)
-        if abs(brier_diff) > 0.005:  # Meaningful difference threshold
-            if brier_diff < 0:  # Model 2 has lower (better) Brier score
-                model2_score += 2
-            else:
-                model1_score += 2
-        else:
-            model1_score += 1
-            model2_score += 1
-        
-        # Determine recommended model
-        if model2_score > model1_score:
-            recommended_model = model2_results.metadata.name
-            confidence = "High" if (model2_score - model1_score) >= 2 else "Medium"
-        elif model1_score > model2_score:
-            recommended_model = model1_results.metadata.name
-            confidence = "High" if (model1_score - model2_score) >= 2 else "Medium"
-        else:
-            # Tie - prefer model with better AUC as tiebreaker
-            if auc_diff > 0:
-                recommended_model = model2_results.metadata.name
-            else:
-                recommended_model = model1_results.metadata.name
-            confidence = "Low"
-        
-        # Generate advantages/concerns
+        # Generate objective performance observations
         key_advantages = []
         key_concerns = []
         
-        winner_is_model2 = (recommended_model == model2_results.metadata.name)
-        
-        if winner_is_model2:
-            if auc_diff > 0.01:
-                key_advantages.append(f"Superior discrimination (ROC AUC: +{auc_diff:.3f})")
-            if brier_diff < -0.005:
-                key_advantages.append(f"Better calibration (Brier Score: {brier_diff:.3f})")
-            
-            if auc_diff < -0.005:
-                key_concerns.append("Slightly lower discrimination than alternative")
-            if brier_diff > 0.005:
-                key_concerns.append("Poorer calibration than alternative")
+        # Identify meaningful differences (without declaring winners)
+        if abs(auc_diff) > 0.01:
+            if auc_diff > 0:
+                key_advantages.append(f"{model2_results.metadata.name} shows higher discrimination (ROC AUC: +{auc_diff:.3f})")
+            else:
+                key_advantages.append(f"{model1_results.metadata.name} shows higher discrimination (ROC AUC: +{-auc_diff:.3f})")
         else:
-            if auc_diff < -0.01:
-                key_advantages.append(f"Superior discrimination (ROC AUC: +{-auc_diff:.3f})")
-            if brier_diff > 0.005:
-                key_advantages.append(f"Better calibration (Brier Score: {-brier_diff:.3f})")
-            
-            if auc_diff > 0.005:
-                key_concerns.append("Slightly lower discrimination than alternative")
-            if brier_diff < -0.005:
-                key_concerns.append("Poorer calibration than alternative")
+            key_advantages.append("Both models show similar discrimination performance")
         
-        # Generate clinical recommendation
-        clinical_rec = self._generate_clinical_recommendation(
-            recommended_model, confidence, performance_differences, comparison_metadata
+        if abs(brier_diff) > 0.005:
+            if brier_diff < 0:  # Model 2 has lower (better) Brier score
+                key_advantages.append(f"{model2_results.metadata.name} shows better calibration (Brier Score: {brier_diff:.3f})")
+            else:
+                key_advantages.append(f"{model1_results.metadata.name} shows better calibration (Brier Score: {-brier_diff:.3f})")
+        else:
+            key_advantages.append("Both models show similar calibration performance")
+        
+        # Generate clinical recommendation without bias
+        clinical_rec = self._generate_neutral_clinical_recommendation(
+            model1_results, model2_results, performance_differences, comparison_metadata
         )
         
         # Statistical summary
@@ -724,8 +732,8 @@ class ComparisonPipeline:
             stat_summary = f"Based on {len(performance_differences)} performance metrics comparison"
         
         return ComparisonSummary(
-            recommended_model=recommended_model,
-            recommendation_confidence=confidence,
+            recommended_model="",  # No winner selection
+            recommendation_confidence="Neutral",
             key_advantages=key_advantages,
             key_concerns=key_concerns,
             clinical_recommendation=clinical_rec,
@@ -802,6 +810,11 @@ class ComparisonPipeline:
                 model1_results, model2_results, net_benefit_test, plots_dir, save_png=True
             )
             
+            # Unified calibration plot
+            plot_paths['calibration_comparison'] = plot_calibration_comparison(
+                model1_results, model2_results, plots_dir, save_png=True
+            )
+            
             # Comparison-specific visualizations
             logger.info("Creating comparison-specific visualizations...")
             
@@ -815,28 +828,9 @@ class ComparisonPipeline:
             except Exception as e:
                 logger.error(f"Failed to create performance heatmap: {e}")
             
-            # Threshold performance matrix
-            try:
-                logger.info("Creating threshold performance matrix...")
-                key_thresholds = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
-                plot_paths['threshold_matrix'] = create_threshold_performance_matrix(
-                    model1_results, model2_results, key_thresholds, plots_dir, save_png=True
-                )
-                logger.info("Threshold matrix completed successfully")
-            except Exception as e:
-                logger.error(f"Failed to create threshold matrix: {e}")
             
-            # Statistical results visualization
-            try:
-                logger.info("Creating statistical test results display...")
-                plot_paths['statistical_display'] = create_statistical_tests_display(
-                    statistical_tests, plots_dir, save_png=True
-                )
-                logger.info("Statistical display completed successfully")
-            except Exception as e:
-                logger.error(f"Failed to create statistical display: {e}")
             
-            logger.info(f"Successfully generated {len(plot_paths)} comparison visualizations")
+            logger.info(f"Successfully generated {len([p for p in plot_paths.values() if p])} comparison visualizations")
             
         except Exception as e:
             logger.error(f"Error generating comparison visualizations: {e}")
@@ -967,6 +961,44 @@ class ComparisonPipeline:
         else:
             return "Substantial difference in calibration spread"
     
+    def _interpret_ece_difference(self, diff: float) -> str:
+        """Interpret ECE difference clinically."""
+        if abs(diff) < 0.01:
+            return "Similar calibration error"
+        elif abs(diff) < 0.05:
+            return "Small difference in calibration error"
+        else:
+            return "Substantial difference in calibration error"
+    
+    def _interpret_mce_difference(self, diff: float) -> str:
+        """Interpret MCE difference clinically."""
+        if abs(diff) < 0.02:
+            return "Similar maximum calibration error"
+        elif abs(diff) < 0.1:
+            return "Moderate difference in worst-case calibration"
+        else:
+            return "Large difference in worst-case calibration"
+    
+    def _interpret_ici_difference(self, diff: float) -> str:
+        """Interpret ICI difference clinically."""
+        if abs(diff) < 0.01:
+            return "Similar integrated calibration error"
+        elif abs(diff) < 0.05:
+            return "Small difference in overall calibration quality"
+        else:
+            return "Substantial difference in overall calibration quality"
+    
+    def _interpret_hosmer_lemeshow_difference(self, pvalue1: float, pvalue2: float) -> str:
+        """Interpret Hosmer-Lemeshow test difference clinically."""
+        if pvalue1 > 0.05 and pvalue2 > 0.05:
+            return "Both models show good calibration fit"
+        elif pvalue1 <= 0.05 and pvalue2 <= 0.05:
+            return "Both models show poor calibration fit"
+        elif pvalue1 > 0.05 and pvalue2 <= 0.05:
+            return "Model 1 shows better calibration fit"
+        else:
+            return "Model 2 shows better calibration fit"
+    
     def _generate_clinical_recommendation(
         self,
         recommended_model: str,
@@ -987,3 +1019,30 @@ class ComparisonPipeline:
             return f"Consider {recommended_model} for deployment with enhanced monitoring and validation"
         else:
             return f"Models show similar performance - consider other factors (complexity, interpretability, computational cost) for selection"
+
+    def _generate_neutral_clinical_recommendation(
+        self,
+        model1_results: EvaluationResults,
+        model2_results: EvaluationResults,
+        performance_differences: Dict[str, PerformanceDifference],
+        comparison_metadata: ComparisonMetadata
+    ) -> str:
+        """Generate neutral clinical recommendation focusing on objective differences."""
+        auc_diff = performance_differences['roc_auc'].absolute_difference
+        brier_diff = performance_differences['brier_score'].absolute_difference
+        
+        # Analyze objective performance differences
+        significant_differences = []
+        
+        if abs(auc_diff) > 0.02:
+            better_model = model2_results.metadata.name if auc_diff > 0 else model1_results.metadata.name
+            significant_differences.append(f"discrimination ({better_model} +{abs(auc_diff):.3f} AUC)")
+        
+        if abs(brier_diff) > 0.01:
+            better_model = model2_results.metadata.name if brier_diff < 0 else model1_results.metadata.name
+            significant_differences.append(f"calibration ({better_model} {-abs(brier_diff) if brier_diff < 0 else abs(brier_diff):.3f} Brier)")
+        
+        if significant_differences:
+            return f"Consider performance differences in {', '.join(significant_differences)} when selecting for deployment. Both models require validation in target population."
+        else:
+            return f"Models show comparable performance across key metrics. Selection should consider implementation factors: complexity, interpretability, computational requirements, and clinical workflow integration."
